@@ -1,0 +1,479 @@
+// The host's page: share and check the guest link, let people in, keep pairs apart, draw,
+// see who has whom, the +1 shopping list, the socks and the collaborators.
+// A collaborator opens the same page with their own link and sees less: the API leaves out
+// everything they can't use, and this script hides the empty sections.
+import {$, api, browserZone, burst, copy, esc, fragment, freeElves, money, newLink, remember, SOCK, setup, sha256hex, shake, siteUrl, sockLine, toast, toLocalInput, toUtc, when} from './common.js';
+
+setup({candles: 18});
+const link = fragment();
+let view = null;
+let pairs = null;  // only after the host asks; never refreshed on a timer
+
+const call = (method, path, body) => api(method, path, {body, link});
+const isHost = () => view.role === 'host';
+
+function notice(title, text) {
+  $('notice-h').textContent = title;
+  $('notice-p').textContent = text;
+  $('notice').hidden = false;
+  $('app').hidden = true;
+}
+
+async function load() {
+  if (!link) { notice('This link is missing its key', 'Open the full link you saved when you set up the party.'); return; }
+  try {
+    view = await call('GET', '/host');
+  } catch (e) {
+    notice(e.status === 401 ? "This link doesn't work" : "We couldn't open your party", e.message);
+    return;
+  }
+  render();
+}
+
+function render() {
+  const ev = view.event, host = isHost();
+  const kind = host ? "Host's page" : "Co-host's page";
+  document.title = `${ev.title} · ${kind}`;
+  remember({kind: host ? 'host' : 'co-host', slug: ev.slug, title: ev.title, url: location.href});
+  $('kicker').textContent = kind;
+  $('title').textContent = ev.title;
+  $('facts').innerHTML = [`Gift night: ${when(ev.partyAt, ev.tz)}`, `At ${ev.where}`, `Gifts up to ${money(ev.budget, ev.currency)}`]
+    .map(f => `<li>${esc(f)}</li>`).join('');
+  for (const el of document.querySelectorAll('.host-only')) el.hidden = !host;
+  $('keynote').textContent = host
+    ? "This page's own address is your host key. Bookmark it, and don't share it."
+    : `This page's own address is your co-host key from ${ev.hostName}. Bookmark it, and don't share it.`;
+  $('app').hidden = false;
+  const joinUrl = `${siteUrl('join.html')}#${ev.slug}`;
+  $('joinlink').value = joinUrl;
+  $('preview').href = joinUrl;
+  $('sharehelp').textContent = ev.listOnly
+    ? 'Share this with the people on your list. They pick their name and are in straight away; nobody else can join.'
+    : "Share this with your friends. It only lets people send a letter; you decide who's in.";
+  renderInvite();
+  renderDraw();
+  renderProgress();
+  renderPeople();
+  if (!host) return;
+  renderList();
+  renderPairs();
+  renderPlus();
+  renderBlocks();
+  renderCollabs();
+  renderFinders();
+  if (!$('details').dataset.dirty) fillDetails();
+}
+
+// ---------- guest link ----------
+async function verify() {
+  const out = $('verify');
+  out.textContent = 'Checking…';
+  try {
+    const {event: ev} = await api('GET', `/events/${view.event.slug}`);
+    out.innerHTML = `<span class="ok">✓ Your guest link works.</span> Guests see “${esc(ev.title)}”, ${ev.status === 'OPEN' ? `with sign-ups open until ${esc(when(ev.closeAt, ev.tz))}` : 'with sign-ups closed'}.`;
+  } catch (e) {
+    out.textContent = `✗ ${e.message}`;
+  }
+}
+
+// ---------- the draw ----------
+const guests = () => view.people.filter(p => p.kind === 'guest');
+const plusOnes = () => view.people.filter(p => p.kind === 'family');
+
+function counts() {
+  const g = guests();
+  return {
+    waiting: g.filter(x => x.status === 'PENDING').length,
+    inn: g.filter(x => x.status === 'APPROVED').length,
+    out: g.filter(x => x.status === 'REJECTED' || x.status === 'REMOVED').length,
+    plus: plusOnes().filter(x => x.status === 'APPROVED').length,
+  };
+}
+
+function renderDraw() {
+  const ev = view.event, d = view.draw, c = counts(), host = isHost();
+  $('stats').innerHTML = `<span><b>${c.inn}</b> guests in</span><span><b>${c.waiting}</b> waiting</span><span><b>${c.out}</b> out</span>${c.plus ? `<span><b>${c.plus}</b> +1s coming along</span>` : ''}<span><b>${Math.max(0, ev.maxGuests - ev.guestCount)}</b> of ${ev.maxGuests} places left</span>`;
+  const elves = ev.drawAt ? ` The elves draw by themselves on ${esc(when(ev.drawAt, ev.tz))}.` : '';
+  const btn = (action, label, cls = 'next') => host ? `<button type="button" class="btn ${cls}" data-control="${action}">${label}</button>` : '';
+  let state, help, btns;
+  if (d.status === 'OPEN') {
+    state = 'Sign-ups are open';
+    help = ev.drawAt
+      ? `They close by themselves on ${esc(when(ev.closeAt, ev.tz))}.${elves}${ev.listOnly ? '' : ' Let in anyone still waiting before then: waiting guests aren\'t drawn.'}`
+      : `They close by themselves on ${esc(when(ev.closeAt, ev.tz))}. Then let in anyone still waiting${host ? ' and cast the spell' : ''}.`;
+    btns = btn('draw', 'Donum Arcanum! Close sign-ups and draw') + btn('close', 'Close sign-ups now', 'back');
+  } else if (d.status === 'LOCKED') {
+    state = 'Sign-ups are closed';
+    help = c.waiting
+      ? `${c.waiting} ${c.waiting === 1 ? 'guest is' : 'guests are'} still waiting. Let them in or turn them away first: waiting guests aren't drawn.`
+      : `Everyone is sorted.${host ? ' Cast the spell when you like.' : ` ${esc(ev.hostName)} draws names next.`}`;
+    if (d.autoDrawTried) {
+      help += ` <b>The elves tried to draw on ${esc(when(ev.drawAt, ev.tz))} but couldn't${d.autoDrawError ? `: ${esc(d.autoDrawError)}` : '.'}</b>${host ? ' Fix that, then cast the spell yourself.' : ''}`;
+    } else if (ev.drawAt) {
+      help += elves;
+    }
+    btns = btn('draw', 'Donum Arcanum! Draw names', 'send') + btn('reopen', 'Reopen sign-ups', 'back');
+  } else {
+    const late = c.inn - d.drawnCount;
+    state = 'The elves have drawn';
+    help = `${d.drawnCount} guests drawn on ${esc(when(d.drawnAt, ev.tz))}. Everyone can see their giftee on their own page.${host ? ' Only you can see who has whom.' : ''}`;
+    if (late > 0) help += ` <b>${late} ${late === 1 ? 'guest was' : 'guests were'} let in after the draw.</b> ${host ? 'Redraw to include them.' : `${esc(ev.hostName)} needs to redraw to include them.`}`;
+    btns = btn('redraw', 'Redraw: everyone gets a new giftee', late > 0 ? 'next' : 'danger');
+  }
+  $('drawstate').textContent = state;
+  $('drawhelp').innerHTML = help;
+  $('drawbtns').innerHTML = btns;
+}
+
+const CONFIRM = {
+  draw: 'Draw names now? Sign-ups close, and every guest who is in gets a giftee.',
+  redraw: 'Redraw? Every guest gets a new giftee, including people who have already started shopping. Their seal, found and wrapped socks start again.',
+  close: 'Close sign-ups now? Nobody new can send a letter until you reopen.',
+};
+
+$('drawbtns').addEventListener('click', async e => {
+  const b = e.target.closest('[data-control]');
+  if (!b) return;
+  const action = b.dataset.control;
+  if (CONFIRM[action] && !confirm(CONFIRM[action])) return;
+  b.disabled = true;
+  try {
+    view = await call('POST', `/host/${action}`);
+    if (action === 'draw' || action === 'redraw') pairs = null;
+    render();
+    if (action === 'draw' || action === 'redraw') { burst($('drawstate'), 24); toast('Donum Arcanum! The elves have drawn the names. Everyone can open their page.'); }
+  } catch (ex) {
+    shake($('draw-err'), ex.message);
+    b.disabled = false;
+  }
+});
+
+// ---------- socks ----------
+function renderProgress() {
+  const pr = view.progress;
+  $('progress').innerHTML = pr.guests ? sockLine(pr) : '<p class="muted">The line starts once you let guests in.</p>';
+  if (pr.free) freeElves(`owlery:free:${view.event.slug}:${view.draw.drawnAt}`);
+}
+
+// ---------- guests ----------
+const byId = pid => view.people.find(p => p.pid === pid);
+const label = p => p.kind === 'family'
+  ? `${p.name}${p.rel ? ` (${byId(p.bringerId)?.name || 'a guest'}'s ${p.rel.toLowerCase()})` : ''}`
+  : p.name;
+const STATUS = {PENDING: 'Waiting', APPROVED: 'In', REJECTED: 'Turned away', REMOVED: 'Removed'};
+
+function renderPeople() {
+  const list = guests(), host = isHost();
+  if (!list.length) {
+    $('people').innerHTML = '<li class="muted">Nobody yet. Share your guest link.</li>';
+    return;
+  }
+  const act = (p, action, text, cls = 'back') => `<button type="button" class="btn ${cls} sm" data-act="${action}" data-pid="${p.pid}">${text}</button>`;
+  $('people').innerHTML = list.map(g => {
+    const kin = view.people.filter(p => p.bringerId === g.pid);
+    const out = g.status === 'REJECTED' || g.status === 'REMOVED';
+    const relink = host && !out ? ' ' + act(g, 'new-link', 'New link') : '';
+    const actions = (g.status === 'PENDING' ? act(g, 'approve', 'Let in', 'next') + ' ' + act(g, 'reject', 'Turn away')
+      : g.status === 'APPROVED' && host ? act(g, 'remove', 'Remove', 'danger') : '') + relink;
+    const socks = g.status === 'APPROVED' || g.status === 'PENDING' ? `<span class="sockct" title="Socks earned">${SOCK()}${g.socks}/5</span>` : '';
+    const kinHtml = kin.length ? `<ul class="kin">${kin.map(k => `<li>+1: ${esc(k.name)}${k.rel ? `, ${esc(k.rel.toLowerCase())}` : ''} <span class="pill ${k.status}">${STATUS[k.status]}</span>${host && k.status === 'APPROVED' && g.status === 'APPROVED' ? ' ' + act(k, 'remove', 'Remove', 'danger') : ''}</li>`).join('')}</ul>` : '';
+    return `<li class="${out ? 'out' : ''}"><div class="who"><b>${esc(g.name)}</b> <span class="pill ${g.status}">${STATUS[g.status]}</span>${socks}<small>${g.how ? `Knows you from: ${esc(g.how)}` : ''}${kin.length ? ` · bringing ${kin.length === 1 ? 'a +1' : `${kin.length} +1s`}` : ''}</small></div><div class="btns">${actions}</div>${kinHtml}</li>`;
+  }).join('');
+}
+
+$('people').addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const p = byId(b.dataset.pid), action = b.dataset.act;
+  if (action === 'new-link') { newGuestLink(p, b); return; }
+  if (action === 'remove') {
+    const drawn = view.draw.status === 'DRAWN';
+    const kin = view.people.filter(k => k.bringerId === p.pid && k.status !== 'REMOVED' && k.status !== 'REJECTED');
+    const msg = `Remove ${label(p)}${kin.length ? ' and the +1s they bring' : ''}?` +
+      (drawn && p.kind === 'guest' ? ' Their Santa takes over their giftee, so nobody else changes. (Now and then the rules mean drawing again.)' : '') +
+      (p.kind === 'guest' ? ' Their private link stops working.' : '');
+    if (!confirm(msg)) return;
+  }
+  b.disabled = true;
+  try {
+    view = await call('POST', `/host/people/${p.pid}/${action}`);
+    if (view.outcome === 'spliced' || view.outcome === 'undone') pairs = null;
+    render();
+    if (view.outcome === 'undone') toast('Taking them out meant drawing again. Cast the spell again.');
+    else if (view.outcome === 'spliced') toast('Done. Their Santa now has their giftee.');
+    else if (action === 'approve') burst(b);
+  } catch (ex) {
+    shake($('people-err'), ex.message);
+    b.disabled = false;
+  }
+});
+
+// ---------- who has whom ----------
+function renderPairs() {
+  const drawn = view.draw.status === 'DRAWN';
+  if (!drawn) {
+    $('pairs').innerHTML = '<p class="muted">Nothing to see until the elves draw names.</p>';
+    $('pairbtns').innerHTML = '';
+    return;
+  }
+  $('pairs').innerHTML = pairs
+    ? `<table class="pairtable"><thead><tr><th>Santa</th><th></th><th>Gives to</th></tr></thead><tbody>${pairs.map(p => `<tr><td>${esc(p.giver)}</td><td aria-hidden="true">→</td><td>${esc(p.giftee)}</td></tr>`).join('')}</tbody></table>`
+    : '';
+  $('pairbtns').innerHTML = pairs
+    ? '<button type="button" class="btn back sm" data-pairs="hide">Hide them again</button>'
+    : '<button type="button" class="btn back" data-pairs="show">Show who has whom</button>';
+}
+
+$('pairbtns').addEventListener('click', async e => {
+  const b = e.target.closest('[data-pairs]');
+  if (!b) return;
+  if (b.dataset.pairs === 'hide') { pairs = null; renderPairs(); return; }
+  if (!confirm("Show every pair? If you're in the draw yourself, this also shows who your own Santa is.")) return;
+  b.disabled = true;
+  try {
+    pairs = (await call('GET', '/host/pairs')).pairs;
+    renderPairs();
+  } catch (ex) { shake($('pairs-err'), ex.message); b.disabled = false; }
+});
+
+// ---------- the +1 shopping list ----------
+function plusIdeas(p) {
+  if (!p.aiOk) return `<p class="muted small">${esc(byId(p.bringerId)?.name || 'Their guest')} didn't ask for AI gift ideas.</p>`;
+  const c = p.ideas;
+  const list = c ? `<ol class="ideas">${c.ideas.map((x, i) => `<li style="--i:${i}"><b>${esc(x.title)}</b> <small>${esc(x.why)}</small> <small>About ${esc(x.price)}</small></li>`).join('')}</ol>` : '';
+  const button = c
+    ? (c.left > 0 ? `<button type="button" class="btn back sm" data-plusideas="${p.pid}" data-fresh="1">Ask again (${c.left} left)</button>` : '<span class="muted small">No asks left for them.</span>')
+    : `<button type="button" class="btn back sm" data-plusideas="${p.pid}">Ask the elves for ideas</button>`;
+  return `${list}<p class="btns">${button}</p><p class="err" data-plus-err="${p.pid}" aria-live="polite"></p>`;
+}
+
+function renderPlus() {
+  const list = view.plusOnes;
+  $('plus').innerHTML = list.length
+    ? list.map(p => `<li><div class="who"><b>${esc(p.name)}</b>${p.rel ? ` <span class="muted">${esc(p.bringerName)}'s ${esc(p.rel.toLowerCase())}</span>` : ` <span class="muted">with ${esc(p.bringerName)}</span>`} <span class="pill ${p.status}">${STATUS[p.status]}</span></div><p class="likes"><b>Likes:</b> ${esc(p.likes || 'Not given. Ask their guest!')}</p>${plusIdeas(p)}</li>`).join('')
+    : '<li class="muted">No +1s yet.</li>';
+}
+
+$('plus').addEventListener('click', async e => {
+  const b = e.target.closest('[data-plusideas]');
+  if (!b) return;
+  const pid = b.dataset.plusideas;
+  b.outerHTML = '<span class="thinking">An elf is fetching ideas <i></i><i></i><i></i></span>';
+  try {
+    const out = await call('POST', `/host/plus-ones/${pid}/ideas`, {fresh: !!b.dataset.fresh});
+    view.plusOnes.find(x => x.pid === pid).ideas = out;
+    renderPlus();
+  } catch (ex) {
+    renderPlus();
+    const err = document.querySelector(`[data-plus-err="${pid}"]`);
+    if (err) shake(err, ex.message);
+  }
+});
+
+// ---------- keep apart ----------
+function renderBlocks() {
+  const list = guests().filter(p => p.status === 'PENDING' || p.status === 'APPROVED');
+  const options = '<option value="">Choose a guest</option>' + list.map(p => `<option value="${p.pid}">${esc(p.name)}</option>`).join('');
+  for (const id of ['ba', 'bb']) {
+    const keep = $(id).value;
+    $(id).innerHTML = options;
+    $(id).value = list.some(p => p.pid === keep) ? keep : '';
+  }
+  $('blocks').innerHTML = view.blocks.map(([a, b]) =>
+    `<li><span>${esc(label(byId(a) || {name: 'Someone'}))} <span class="muted">and</span> ${esc(label(byId(b) || {name: 'someone'}))}</span><button type="button" class="btn back sm" data-unblock="${a}:${b}">Unblock</button></li>`).join('');
+  $('blocknote').textContent = view.draw.status === 'DRAWN' ? 'Changes here apply the next time names are drawn.' : '';
+}
+
+$('blockform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const a = $('ba').value, b = $('bb').value;
+  if (!a || !b || a === b) { shake($('blocks-err'), 'Pick two different guests.'); return; }
+  try {
+    view = await call('POST', '/host/blocks', {a, b});
+    $('blocks-err').textContent = '';
+    render();
+  } catch (ex) { shake($('blocks-err'), ex.message); }
+});
+
+$('blocks').addEventListener('click', async e => {
+  const b = e.target.closest('[data-unblock]');
+  if (!b) return;
+  const [x, y] = b.dataset.unblock.split(':');
+  try { view = await call('POST', '/host/blocks/delete', {a: x, b: y}); render(); }
+  catch (ex) { shake($('blocks-err'), ex.message); }
+});
+
+// ---------- collaborators ----------
+function renderCollabs() {
+  $('collabs').innerHTML = view.collaborators.map(c =>
+    `<li><span><b>${esc(c.name)}</b> <span class="muted small">since ${esc(when(c.createdAt, view.event.tz))}</span></span><button type="button" class="btn back sm" data-uncollab="${c.cid}">Remove</button></li>`).join('');
+}
+
+$('collabform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('collabname').value.trim();
+  if (!name) { shake($('collab-err'), 'Add their name first.'); return; }
+  const key = newLink();
+  try {
+    view = await call('POST', '/host/collaborators', {tokenHash: await sha256hex(key), name});
+    $('collabname').value = '';
+    $('collab-err').textContent = '';
+    render();
+    const url = `${siteUrl('host.html')}#${key}`;
+    $('collablink').innerHTML = `<p class="small"><b>${esc(name)}'s link.</b> Copy it now: it isn't shown again.</p><div class="linkbox"><input type="text" readonly value="${esc(url)}" aria-label="Collaborator link"><button type="button" class="btn next sm" data-copy>Copy</button></div>`;
+  } catch (ex) { shake($('collab-err'), ex.message); }
+});
+
+$('collablink').addEventListener('click', e => { if (e.target.closest('[data-copy]')) copy($('collablink').querySelector('input').value); });
+
+$('collabs').addEventListener('click', async e => {
+  const b = e.target.closest('[data-uncollab]');
+  if (!b) return;
+  const c = view.collaborators.find(x => x.cid === b.dataset.uncollab);
+  if (!confirm(`Remove ${c ? c.name : 'this collaborator'}? Their link stops working.`)) return;
+  try { view = await call('POST', `/host/collaborators/${b.dataset.uncollab}/delete`); render(); }
+  catch (ex) { shake($('collab-err'), ex.message); }
+});
+
+// ---------- a new private link for a guest who lost theirs ----------
+async function newGuestLink(p, b) {
+  if (!confirm(`Make ${p.name} a new private link? Their old link stops working, so send them the new one.`)) return;
+  b.disabled = true;
+  const key = newLink();
+  try {
+    view = await call('POST', `/host/people/${p.pid}/new-link`, {tokenHash: await sha256hex(key)});
+    render();
+    const url = `${siteUrl('me.html')}#${key}`;
+    $('newlink').innerHTML = `<p class="small"><b>${esc(p.name)}'s new link.</b> Send it to them now: it isn't shown again. Their old link no longer works.</p><div class="linkbox"><input type="text" readonly value="${esc(url)}" aria-label="New private link"><button type="button" class="btn next sm" data-copy>Copy</button></div>`;
+    $('newlink').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  } catch (ex) {
+    shake($('people-err'), ex.message);
+    b.disabled = false;
+  }
+}
+$('newlink').addEventListener('click', e => { if (e.target.closest('[data-copy]')) copy($('newlink').querySelector('input').value); });
+
+// ---------- the guest list ----------
+const listNames = () => $('listnames').value.split('\n').map(s => s.trim()).filter(Boolean);
+
+function renderList() {
+  const gl = view.guestList;
+  if (!$('list-card').dataset.dirty) $('listnames').value = gl.names.map(n => n.name).join('\n');
+  countList();
+  const joined = gl.names.filter(n => n.joined).map(n => n.name), waiting = gl.names.filter(n => !n.joined).map(n => n.name);
+  $('listjoined').innerHTML = gl.names.length
+    ? `<b>Joined:</b> ${joined.length ? esc(joined.join(', ')) : 'nobody yet'}<br><b>Not yet:</b> ${waiting.length ? esc(waiting.join(', ')) : 'nobody, everyone is in'}`
+    : '';
+}
+
+function countList() {
+  const n = listNames().length, max = view.event.maxGuests;
+  $('listcount').textContent = n ? `${n} of ${max} names. Only these people can join.` : `No list: anyone with the guest link can ask to join. Up to ${max} names.`;
+}
+
+$('listnames').addEventListener('input', () => { $('list-card').dataset.dirty = '1'; countList(); });
+$('list-card').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    view = await call('PUT', '/host/guest-list', {version: view.guestList.version, names: listNames()});
+    delete $('list-card').dataset.dirty;
+    $('list-err').textContent = '';
+    render();
+    toast(view.event.listOnly ? 'Saved. Only people on your list can join.' : 'Saved. Anyone with the link can ask to join.');
+  } catch (ex) { shake($('list-err'), ex.message); }
+});
+
+// ---------- the invitation: date, budget and an optional message, ready to send ----------
+const msgKey = () => `owlery:invite:${view.event.slug}`;
+
+function inviteText() {
+  const ev = view.event, msg = $('invmsg').value.trim();
+  return [
+    `You're invited to ${ev.title}, a Secret Santa hosted by ${ev.hostName}.`,
+    '',
+    `Gift night: ${when(ev.partyAt, ev.tz)}`,
+    `Where: ${ev.where}`,
+    `Gifts up to ${money(ev.budget, ev.currency)}`,
+    `Sign up by ${when(ev.closeAt, ev.tz)}`,
+    ...(msg ? ['', msg] : []),
+    '',
+    ev.listOnly ? 'Find your name and fill in a short letter:' : 'Fill in a short letter to join:',
+    $('joinlink').value,
+  ].join('\n');
+}
+
+function renderInvite() {
+  const box = $('invmsg');
+  if (!box.dataset.loaded) {
+    try { box.value = localStorage.getItem(msgKey()) || ''; } catch { /* fine */ }
+    box.dataset.loaded = '1';
+  }
+  $('invite').textContent = inviteText();
+}
+
+$('invmsg').addEventListener('input', () => {
+  try { localStorage.setItem(msgKey(), $('invmsg').value); } catch { /* fine */ }
+  $('invite').textContent = inviteText();
+});
+$('copy-inv').addEventListener('click', () => copy(inviteText()));
+$('share-inv').addEventListener('click', async () => {
+  if (navigator.share) {
+    try { await navigator.share({title: view.event.title, text: inviteText()}); return; }
+    catch (ex) { if (ex.name === 'AbortError') return; }
+  }
+  copy(inviteText());
+});
+
+// ---------- details ----------
+function fillDetails() {
+  const ev = view.event;
+  $('hostName').value = ev.hostName;
+  $('d-title').value = ev.title;
+  $('where').value = ev.where;
+  $('partyAt').value = toLocalInput(ev.partyAt);
+  $('closeAt').value = toLocalInput(ev.closeAt);
+  $('drawAt').value = ev.drawAt ? toLocalInput(ev.drawAt) : '';
+  $('budget').value = ev.budget;
+  $('currency').value = ev.currency;
+  $('notes').value = ev.notes || '';
+  $('allowFamily').checked = !!ev.allowFamily;
+  $('prize').value = ev.prize || '';
+}
+
+$('details').addEventListener('input', () => { $('details').dataset.dirty = '1'; });
+$('details').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = $('details-err');
+  try {
+    view = await call('PUT', '/host/event', {version: view.event.detailsVersion, event: {
+      hostName: $('hostName').value.trim(), title: $('d-title').value.trim(), where: $('where').value.trim(),
+      partyAt: toUtc($('partyAt').value), closeAt: toUtc($('closeAt').value),
+      drawAt: $('drawAt').value ? toUtc($('drawAt').value) : '', tz: browserZone(),
+      budget: Number($('budget').value), currency: $('currency').value, notes: $('notes').value.trim(),
+      allowFamily: $('allowFamily').checked, prize: $('prize').value.trim(),
+    }});
+    delete $('details').dataset.dirty;
+    err.textContent = '';
+    render();
+    toast('Saved');
+  } catch (ex) { shake(err, ex.message); }
+});
+
+// ---------- the secret ----------
+function renderFinders() {
+  const f = view.secretFinders;
+  $('finders').innerHTML = f.length
+    ? f.map(x => `<li>${x.rank}. <b>${esc(x.name)}</b> <span class="muted small">found it ${esc(when(x.foundAt, view.event.tz))}</span></li>`).join('')
+    : `<li class="muted">Nobody yet.${view.event.prize ? '' : ' Set a prize in Party details to make it worth finding.'}</li>`;
+}
+
+$('copy-join').addEventListener('click', () => copy($('joinlink').value));
+$('recheck').addEventListener('click', verify);
+
+await load();
+if (view) verify();
+// Keep the guest list fresh while the page is open.
+setInterval(async () => {
+  if (document.hidden || !view) return;
+  try { view = await call('GET', '/host'); render(); } catch { /* try again next time */ }
+}, 30000);

@@ -1,0 +1,3 @@
+boto3
+moto[dynamodb,kms,ssm]>=5
+pytest

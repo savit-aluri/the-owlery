@@ -1,0 +1,68 @@
+// The front page: host a party, or find your way back to one.
+import {$, api, browserZone, copy, esc, flyOwl, newLink, remember, saved, setup, sha256hex, shake, siteUrl, toLocalInput, toUtc} from './common.js';
+
+setup();
+
+// Suggest Christmas Eve at 7 pm, with sign-ups closing on 9 December, in this browser's time zone.
+const now = new Date();
+const year = now > new Date(now.getFullYear(), 11, 9, 23, 59) ? now.getFullYear() + 1 : now.getFullYear();
+$('partyAt').value = toLocalInput(new Date(year, 11, 24, 19, 0).toISOString());
+$('closeAt').value = toLocalInput(new Date(year, 11, 9, 23, 59).toISOString());
+$('drawAt').value = toLocalInput(new Date(year, 11, 10, 19, 0).toISOString());
+$('partyHint').textContent = `Suggested: Christmas Eve, 24 December ${year}, 7 pm (${browserZone()}).`;
+
+const mine = saved();
+if (mine.length) {
+  $('mine').innerHTML = mine.map(m => `<li><a href="${esc(m.url)}">${esc(m.title)}</a> <span class="muted small">${m.kind === 'host' ? 'you host' : m.kind === 'co-host' ? 'you co-host' : `you joined as ${esc(m.name || '')}`}</span></li>`).join('');
+  $('mine-card').hidden = false;
+}
+
+let link = null;  // made once, so pressing the button twice can't host two parties
+$('host-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = $('err');
+  const val = id => $(id).value.trim();
+  const missing = [['code', 'your invite code'], ['hostName', 'your name'], ['title', 'a party name'], ['where', 'where it is'],
+    ['partyAt', 'when it is'], ['closeAt', 'when sign-ups close']].find(([id]) => !val(id));
+  if (missing) { shake(err, `Add ${missing[1]} first.`); $(missing[0]).focus(); return; }
+  if (new Date($('closeAt').value) >= new Date($('partyAt').value)) { shake(err, 'Sign-ups need to close before the party.'); return; }
+  const drawAt = $('drawAt').value;
+  if (drawAt && !(new Date(drawAt) >= new Date($('closeAt').value) && new Date(drawAt) < new Date($('partyAt').value))) {
+    shake(err, 'The elves draw after sign-ups close and before the party.'); $('drawAt').focus(); return;
+  }
+  link = link || newLink();
+  const button = $('create');
+  button.disabled = true;
+  err.textContent = '';
+  try {
+    const out = await api('POST', '/events', {body: {
+      inviteCode: val('code'), hostTokenHash: await sha256hex(link),
+      event: {
+        title: val('title'), hostName: val('hostName'), where: val('where'), notes: $('notes').value.trim(),
+        partyAt: toUtc($('partyAt').value), closeAt: toUtc($('closeAt').value), drawAt: drawAt ? toUtc(drawAt) : '',
+        tz: browserZone(),
+        budget: Number($('budget').value), currency: $('currency').value, allowFamily: $('allowFamily').checked,
+        prize: val('prize'),
+      },
+    }});
+    const hostUrl = `${siteUrl('host.html')}#${link}`;
+    const joinUrl = `${siteUrl('join.html')}#${out.slug}`;
+    remember({kind: 'host', slug: out.slug, title: val('title'), url: hostUrl});
+    $('hostlink').value = hostUrl;
+    $('joinlink').value = joinUrl;
+    $('preview').href = joinUrl;
+    $('open-host').href = hostUrl;
+    $('host-form').hidden = true;
+    $('done').hidden = false;
+    flyOwl();
+    $('done').scrollIntoView({behavior: 'smooth', block: 'start'});
+    $('done-h').focus({preventScroll: true});
+  } catch (ex) {
+    if (ex.code !== 'offline') link = null;
+    shake(err, ex.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+$('copy-host').addEventListener('click', () => copy($('hostlink').value));
+$('copy-join').addEventListener('click', () => copy($('joinlink').value));

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1d1538">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<title>Host's page · The Owlery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/theme.css">
+<script type="module" src="assets/host.js"></script>
+</head>
+<body>
+<main class="wrap stack">
+<header class="hd">
+<p class="kicker" id="kicker">Host's page</p>
+<h1 id="title">Your party</h1>
+<ul class="facts" id="facts"></ul>
+</header>
+
+<section class="parch card" id="notice" hidden><h2 id="notice-h"></h2><p id="notice-p"></p></section>
+
+<div class="stack" id="app" hidden>
+<section class="parch card" style="--i:0" aria-labelledby="share-h">
+<h2 id="share-h">Invite your friends</h2>
+<p id="sharehelp">Share this with your friends. It only lets people send a letter; you decide who's in.</p>
+<div class="linkbox"><input type="text" id="joinlink" readonly aria-label="Guest link"><button type="button" class="btn next sm" id="copy-join">Copy</button></div>
+<p class="okline" id="verify" aria-live="polite"></p>
+<div class="f"><label class="lab" for="invmsg">An invitation to send with it</label><textarea id="invmsg" maxlength="300" rows="2" placeholder="Add a message if you like: Can't wait! Ugly jumpers encouraged."></textarea></div>
+<pre class="invite" id="invite" aria-label="Your invitation"></pre>
+<p class="btns"><button type="button" class="btn next sm" id="share-inv">Share the invitation</button><button type="button" class="btn back sm" id="copy-inv">Copy it</button></p>
+<p class="btns"><a class="btn back sm" id="preview" target="_blank" rel="noopener">See what guests see</a><button type="button" class="btn back sm" id="recheck">Check the link again</button></p>
+<p class="muted small" id="keynote">This page's own address is your host key. Bookmark it, and don't share it.</p>
+</section>
+
+<form class="parch card host-only" id="list-card" style="--i:1" novalidate autocomplete="off" aria-labelledby="list-h">
+<h2 id="list-h">Your guest list</h2>
+<p class="muted small">Write the name of everyone you're inviting, one per line. With a list, only those people can join: they pick their name on the guest link and they're in straight away. Leave it empty and anyone with the link can ask to join, and you let them in.</p>
+<div class="f"><label class="lab" for="listnames">Names</label><textarea id="listnames" rows="6" placeholder="Alex&#10;Bea&#10;Cy"></textarea><span class="hint" id="listcount"></span></div>
+<p class="small" id="listjoined"></p>
+<p class="muted small">Taking a name off the list doesn't remove someone who already joined: use Remove under Guests for that.</p>
+<p class="err" id="list-err" aria-live="polite"></p>
+<button type="submit" class="btn next sm">Save the list</button>
+</form>
+
+<section class="parch card" style="--i:1" aria-labelledby="draw-h">
+<h2 id="draw-h">The draw</h2>
+<p class="drawstate" id="drawstate"></p>
+<div class="stats" id="stats"></div>
+<p id="drawhelp"></p>
+<p class="btns" id="drawbtns"></p>
+<p class="err" id="draw-err" aria-live="polite"></p>
+</section>
+
+<section class="parch card" style="--i:2" aria-labelledby="progress-h">
+<h2 id="progress-h">Socks for the elves</h2>
+<p class="muted small">The elves earn one sock for every step a guest finishes: sending a letter, answering every question, breaking their seal, finding a gift and wrapping it. A full line sets them free.</p>
+<div id="progress"></div>
+</section>
+
+<section class="parch card" style="--i:3" aria-labelledby="people-h">
+<h2 id="people-h">Guests</h2>
+<p class="muted small">You see names, how people know you and their socks. Only each guest's Secret Santa sees their answers.</p>
+<ul class="people" id="people"></ul>
+<div id="newlink"></div>
+<p class="err" id="people-err" aria-live="polite"></p>
+</section>
+
+<section class="parch card host-only" id="pairs-card" style="--i:4" aria-labelledby="pairs-h">
+<h2 id="pairs-h">Who has whom</h2>
+<p class="muted small">Only you can see this, and only when you ask. Collaborators never see it.</p>
+<div id="pairs"></div>
+<p class="btns" id="pairbtns"></p>
+<p class="err" id="pairs-err" aria-live="polite"></p>
+</section>
+
+<section class="parch card host-only" id="plus-card" style="--i:5" aria-labelledby="plus-h">
+<h2 id="plus-h">Your +1 shopping list</h2>
+<p class="muted small">+1s come along but aren't in the draw, so they're yours to get something for. This is what their guest said they like.</p>
+<ul class="plus" id="plus"></ul>
+</section>
+
+<section class="parch card host-only" id="blocks-card" style="--i:6" aria-labelledby="blocks-h">
+<h2 id="blocks-h">Keep apart</h2>
+<p>Block a pair and the elves never draw them for each other, either way round. Handy for couples, flatmates, or anyone who'd rather not. Only guests are listed: +1s aren't in the draw.</p>
+<form class="blockform" id="blockform">
+<select id="ba" aria-label="First guest"></select><span class="muted">and</span><select id="bb" aria-label="Second guest"></select>
+<button type="submit" class="btn next sm">Block pair</button>
+</form>
+<ul class="blocks" id="blocks"></ul>
+<p class="hint" id="blocknote"></p>
+<p class="err" id="blocks-err" aria-live="polite"></p>
+</section>
+
+<section class="parch card host-only" id="collab-card" style="--i:7" aria-labelledby="collab-h">
+<h2 id="collab-h">Collaborators</h2>
+<p class="muted small">A collaborator gets their own link to this page. They can let guests in or turn them away, and see the guest list and the socks. They can't draw, remove anyone, keep pairs apart, change the details, or see who has whom, the +1 list or the prize.</p>
+<ul class="blocks" id="collabs"></ul>
+<form class="blockform" id="collabform"><input type="text" id="collabname" maxlength="40" placeholder="Their name" aria-label="Collaborator's name"><button type="submit" class="btn next sm">Make a link</button></form>
+<div id="collablink"></div>
+<p class="err" id="collab-err" aria-live="polite"></p>
+</section>
+
+<form class="parch card host-only" style="--i:8" id="details" novalidate autocomplete="off" aria-labelledby="details-h">
+<h2 id="details-h">Party details</h2>
+<div class="grid2">
+<div class="f"><label class="lab" for="hostName">Your name</label><input type="text" id="hostName" maxlength="40"></div>
+<div class="f"><label class="lab" for="d-title">Party name</label><input type="text" id="d-title" maxlength="60"></div>
+</div>
+<div class="f"><label class="lab" for="where">Where</label><input type="text" id="where" maxlength="120" placeholder="My place: 12 Holly Lane, flat 3"></div>
+<div class="grid2">
+<div class="f"><label class="lab" for="partyAt">When</label><input type="datetime-local" id="partyAt"><span class="hint">Christmas Eve evening works well.</span></div>
+<div class="f"><label class="lab" for="closeAt">Sign-ups close</label><input type="datetime-local" id="closeAt"></div>
+</div>
+<div class="f"><label class="lab" for="drawAt">The elves draw</label><input type="datetime-local" id="drawAt"><span class="hint">The elves draw by themselves at this time, after sign-ups close. Leave it empty to draw by hand.</span></div>
+<div class="grid2">
+<div class="f"><label class="lab" for="budget">Gift budget, up to</label><input type="number" id="budget" min="1" max="10000" step="1"></div>
+<div class="f"><label class="lab" for="currency">Currency</label><select id="currency"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option><option>CAD</option><option>AUD</option></select></div>
+</div>
+<div class="f"><label class="lab" for="notes">Notes for guests</label><textarea id="notes" maxlength="300" placeholder="Dress code: ugly jumpers. Bring a snack to share."></textarea></div>
+<div class="f"><label class="check"><input type="checkbox" id="allowFamily"><span>Guests can bring a +1</span></label></div>
+<div class="f"><label class="lab" for="prize">Secret prize</label><input type="text" id="prize" maxlength="120" placeholder="A box of fancy chocolates"><span class="hint">For guests who find the thing on their page that isn't quite like the rest. Keep the hiding place to yourself.</span></div>
+<p class="err" id="details-err" aria-live="polite"></p>
+<button type="submit" class="btn next">Save details</button>
+</form>
+
+<section class="parch card host-only" id="secret-card" style="--i:9" aria-labelledby="secret-h">
+<h2 id="secret-h">Who found the secret</h2>
+<p class="muted small">Each guest's page hides one candle that isn't lit. Light it, and it reveals your prize.</p>
+<ol class="mine" id="finders"></ol>
+</section>
+</div>
+
+<p class="note"><a href="index.html">The Owlery</a>. Party data is deleted 30 days after gift night.</p>
+<p class="sig">Created by Albus2993, 2026</p>
+</main>
+</body>
+</html>

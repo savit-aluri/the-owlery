@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Build output
+build/
+.aws-sam/
+samconfig.toml
+
+# The heading font: download it yourself (see README); never published here
+web/assets/fonts/*.ttf
+web/assets/fonts/*.otf
+web/assets/fonts/*.woff*
+mockups/fonts/
+
+# Local tools
+.claude/
+.DS_Store
+
+# load test state (party id only)
+loadtest/.last-run.json

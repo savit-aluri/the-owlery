@@ -1,0 +1,174 @@
+# API
+
+All routes are under `/api`, JSON in and out, served from the same address as the pages.
+
+**Private links** go in the `X-Santa-Link` header (the part of the link after `#`). Never in the URL.
+
+**Errors** look like this, with a stable `error` code and a `message` safe to show people:
+
+```json
+{"error": "name_taken", "message": "Someone already signed up as Alex. Add a last initial so the host can tell you apart."}
+```
+
+| Status | Means |
+|---|---|
+| 400 | Something in the request is wrong (`invalid`, `bad_token`, `bad_person`, `bad_json`, `nope`) |
+| 401 | The private link isn't valid (`bad_link`) |
+| 403 | Not allowed (`bad_invite`, `host_only`, `not_on_list`, `not_yours`, `not_in`, `no_consent`, `not_yet`, `forbidden`) |
+| 404 | No such party, person or route (`no_party`, `no_person`, `not_found`) |
+| 405 | Wrong method for the route (`method`) |
+| 409 | Conflicts with the current state (`closed`, `full`, `name_taken`, `stale`, `bad_state`, `roster_changed`, `draw_impossible`, `ideas_busy`, `not_drawn`, `no_giftee`, `token_taken`, `too_many`, `seal_first`, `found_first`, `unwrap_first`, `list_changed`) |
+| 410 | The party's data has been deleted (`gone`) |
+| 413 | Body over 16 KB (`too_big`) |
+| 429 | Slow down (`slow_down`, `ideas_used`) |
+| 502 / 503 | Gift ideas unavailable (`ai_failed`, `ai_declined`, `ai_busy`, `ai_cap`, `ai_off`) |
+| 503 | `busy`: a write kept colliding with other writes to the same party for about a second. Nothing was saved; try again. |
+
+API Gateway can also answer **503 or 429 by itself**, before the app runs (no Lambda free, or over 20 requests/s). Those bodies are `{"message": "..."}` with no `error`. Nothing happened, so any request can be sent again: the pages retry up to 3 times (after about 0.4, 0.9 and 1.8 s, with jitter), then show "The elves are swamped right now".
+
+## Public
+
+### `GET /events/{slug}`
+The party as guests see it, plus the questions. `drawAt` is when the elves draw by themselves (`""` if the host draws by hand). With a guest list (`listOnly: true`), `guestList` holds the names still free to pick; taken names are left out.
+
+```json
+{"event": {"slug": "na62fc38vb", "status": "OPEN", "title": "Friends' Christmas Swap", "hostName": "Sam",
+           "where": "Sam's place", "notes": "", "partyAt": "2026-12-25T00:00:00Z", "closeAt": "2026-12-10T04:59:00Z",
+           "drawAt": "2026-12-11T00:00:00Z", "tz": "America/New_York", "budget": 30, "currency": "USD",
+           "allowFamily": true, "listOnly": true},
+ "guestList": ["Finn", "Gwen"],
+ "schema": {"pairs": [["Tea", "Coffee"], ...], "sliders": [["Homebody", "Adventurer"], ...],
+            "shops": [{"n": "The bookshop", "d": "Books, journals, a quiet corner", "a": "#2f5d8a"}, ...],
+            "how": [...], "avoid": [...], "relations": ["Partner", "Friend", "Mom", "Dad", "Sibling", "Other family"],
+            "prompts": [{"id": "loved", "label": "...", "max": 120, "long": false, "ph": "..."}, ...],
+            "currencies": [...], "maxFamily": 3}}
+```
+
+### `POST /events`
+Host a party. `hostTokenHash` is the SHA-256 (hex) of the host link the browser made. Repeating the same request returns the same party with `"replayed": true`.
+
+```json
+{"inviteCode": "abcd-efgh-jkmn", "hostTokenHash": "<64 hex>",
+ "event": {"title": "...", "hostName": "...", "where": "...", "notes": "...",
+           "partyAt": "2026-12-24T19:00:00-05:00", "closeAt": "2026-12-09T23:59:00-05:00",
+           "drawAt": "2026-12-10T19:00:00-05:00", "tz": "America/New_York",
+           "budget": 30, "currency": "USD", "allowFamily": true, "prize": "A box of fancy chocolates"}}
+```
+→ `{"eventId": "...", "slug": "na62fc38vb"}`
+
+### `POST /events/{slug}/join`
+Send a letter. Idempotent on `tokenHash`. `family` is the guest's +1s (up to 3, only if the party allows them): they come along but aren't drawn. `howElse` is kept only when `how` is "Somewhere else" (up to 40 characters).
+
+With a guest list, `name` must be on it (ignoring capitals; it's stored as the host spelled it) and the guest is `APPROVED` straight away, with their +1s; otherwise `403 not_on_list`. If the host edits the list at that moment, `409 list_changed`. A party holds up to 25 guests (+1s don't count): `409 full`.
+
+```json
+{"tokenHash": "<64 hex>", "name": "Alex", "how": "Somewhere else", "howElse": "Book club", "aiConsent": true,
+ "family": [{"name": "Pat", "rel": "Mom", "likes": "Gardening and mystery novels"}],
+ "profile": {"pairs": ["Tea", "", "Night in", "", "", ""], "sliders": [30, 70, 40], "shop": "The bookshop",
+             "avoid": ["Nuts"], "avoidElse": "", "loved": "...", "sun": "...", "learn": "...", "day": "..."}}
+```
+→ `{"pid": "a1b2c3d4e5f6", "status": "PENDING"}` (`"APPROVED"` with a guest list)
+
+## Guest (`X-Santa-Link: <guest link>`)
+
+### `GET /me`
+```json
+{"event": {...public event...}, "schema": {...},
+ "me": {"pid": "...", "name": "Alex", "how": "Work", "status": "APPROVED", "profile": {...}, "profileVersion": 2,
+        "aiConsent": true,
+        "family": [{"pid": "...", "name": "Pat", "rel": "Mom", "likes": "...", "status": "APPROVED"}]},
+ "giving": [{"giverId": "...", "giverName": "Alex", "isMe": true,
+             "giftee": {"name": "Dee", "kind": "guest", "how": "Family", "profile": {...}, "aiOk": true},
+             "ideas": null}],
+ "secret": null,
+ "progress": {"party": {"guests": 5, "socks": 17, "max": 25, "free": false,
+                        "steps": {"letter": 5, "answers": 5, "seal": 4, "found": 2, "wrapped": 1}},
+              "mine": {"steps": {"letter": true, "answers": true, "seal": true, "found": false, "wrapped": false},
+                       "socks": 3, "max": 5, "golden": false}}}
+```
+`giving` is empty until the draw, and for a guest let in after it. Otherwise it holds exactly one entry: this guest's giftee (always a guest; +1s aren't drawn). `family` lists the +1s this guest brought. `progress.party` counts guests who are in; `mine.golden` is true once this guest has lit the unlit candle (it isn't one of the 5).
+
+### `PUT /me`
+Edit answers. `version` is `me.profileVersion`; a stale one gets `409 stale`. Returns the same as `GET /me`.
+```json
+{"version": 2, "profile": {...}, "aiConsent": true, "family": [{"pid": "...", "rel": "Mom", "likes": "..."}]}
+```
+
+### `POST /me/ideas`
+`{"fresh": false}` → `{"ideas": [{"title": "...", "why": "...", "price": "$25"}], "left": 2}`.
+Cached until the giftee changes their answers; `fresh: true` asks again (3 asks per Santa). `giverId` is accepted for older pages but must be the guest's own id (`403 not_yours`). `403 no_consent` if the giftee didn't opt in.
+
+### `POST /me/progress`
+Tick or untick a step. The body says the state wanted, not a change, so repeating it is harmless.
+
+`{"step": "seal" | "found" | "wrapped", "done": true}` → the same as `GET /me`.
+
+| Rule | Error |
+|---|---|
+| Only after the draw, for a guest who is in and was drawn | `409 not_drawn`, `403 not_in`, `409 no_giftee` |
+| A broken seal can't be unbroken | `400 invalid` |
+| Found and Wrapped need the seal broken | `409 seal_first` |
+| Wrapped needs Found; untick Wrapped before Found | `409 found_first`, `409 unwrap_first` |
+| Another tab changed it 3 times in a row | `409 stale` |
+| 120 ticks an hour per guest | `429 slow_down` |
+
+### `POST /me/secret`
+`{"key": "the-unlit-candle"}` → `{"rank": 1, "prize": "A box of fancy chocolates"}`. Approved guests only; asking again returns the same rank.
+
+## Host and collaborators (`X-Santa-Link: <host or collaborator link>`)
+
+### `GET /host`
+What everyone on this page sees:
+```json
+{"role": "host",
+ "event": {...public event..., "personCount": 7, "guestCount": 5, "maxGuests": 25},
+ "people": [{"pid": "...", "name": "Alex", "kind": "guest", "how": "Work", "rel": "", "bringerId": "",
+             "status": "APPROVED", "createdAt": "...", "socks": 3},
+            {"pid": "...", "name": "Pat", "kind": "family", "how": "", "rel": "Mom", "bringerId": "<Alex's pid>",
+             "status": "APPROVED", "createdAt": "..."}],
+ "draw": {"status": "DRAWN", "drawnCount": 5, "drawnAt": "...", "autoDrawTried": false, "autoDrawError": ""},
+ "progress": {...same as progress.party on GET /me...}}
+```
+`role` is `host` or `collab`. `kind: family` is a +1. Only guests have `socks`. Never includes answers or pairs. `how` is what the guest typed if they picked "Somewhere else". `autoDrawTried` is set once the elves have tried to draw at `drawAt`; if it didn't work, `autoDrawError` says why and the host draws by hand.
+
+The host also gets:
+```json
+{"event": {..., "prize": "A box of fancy chocolates", "detailsVersion": 1},
+ "blocks": [["<pid>", "<pid>"]],
+ "secretFinders": [{"name": "Alex", "rank": 1, "foundAt": "..."}],
+ "plusOnes": [{"pid": "...", "name": "Pat", "rel": "Mom", "likes": "Gardening and mystery novels",
+               "bringerId": "...", "bringerName": "Alex", "status": "APPROVED", "aiOk": true, "ideas": null}],
+ "collaborators": [{"cid": "a1b2c3d4e5f6", "name": "Priya", "createdAt": "..."}],
+ "guestList": {"version": 2, "names": [{"name": "Alex", "joined": true}, {"name": "Gwen", "joined": false}]}}
+```
+Every action below returns this same view (as the caller's role sees it).
+
+| Route | Body | Does | Collaborator? |
+|---|---|---|---|
+| `POST /host/people/{pid}/approve` | | Let a guest (and their +1s) in | ✓ |
+| `POST /host/people/{pid}/reject` | | Turn a waiting guest away | ✓ |
+| `POST /host/people/{pid}/remove` | | Take someone out; adds `"outcome"`: `removed`, or after the draw `spliced` or `undone` | |
+| `PUT /host/event` | `{"version": 1, "event": {...fields to change...}}` | Edit details, including `drawAt` (`""` to draw by hand) | |
+| `PUT /host/guest-list` | `{"version": 2, "names": ["Alex", "Bea"]}` | Set the guest list, up to 25 names, no repeats. Empty means anyone with the link can ask. Taking a name off doesn't remove someone who joined. `409 stale` if the version moved. | |
+| `POST /host/people/{pid}/new-link` | `{"tokenHash": "<64 hex>"}` | A new private link for a guest who lost theirs. The page makes it and shows it once; the old one stops working at once. Idempotent on `tokenHash`. | |
+| `POST /host/blocks` | `{"a": "<pid>", "b": "<pid>"}` | Keep two guests apart | |
+| `POST /host/blocks/delete` | `{"a": "<pid>", "b": "<pid>"}` | Unblock | |
+| `POST /host/close` | | Close sign-ups | |
+| `POST /host/reopen` | | Reopen (before the draw, deadline in the future) | |
+| `POST /host/draw` | | Close sign-ups if open, then draw the guests who are in. Repeating it changes nothing. | |
+| `POST /host/redraw` | | Draw again: every guest gets a new giftee | |
+| `POST /host/collaborators` | `{"tokenHash": "<64 hex>", "name": "Priya"}` | Add a collaborator. The page makes the link and shows it once. Idempotent on `tokenHash`; up to 5 (`409 too_many`). | |
+| `POST /host/collaborators/{cid}/delete` | | Remove a collaborator; their link stops working | |
+
+A collaborator calling a route without a ✓ gets `403 host_only`.
+
+### `GET /host/pairs`
+Host only. Unseals every pair (each one a KMS call, recorded in CloudTrail), so the page asks first and never refreshes it by itself.
+```json
+{"pairs": [{"giver": "Alex", "giftee": "Dee"}, {"giver": "Bea", "giftee": "Eli"}], "drawnAt": "..."}
+```
+`409 not_drawn` before the draw.
+
+### `POST /host/plus-ones/{pid}/ideas`
+Host only. AI gift ideas for a +1, from the relation and the "what do they like?" line. `{"fresh": false}` → `{"ideas": [...], "left": 2}`, cached like a Santa's.
+`404 no_person` if it isn't a +1 who is waiting or in; `403 no_consent` if the guest who brought them didn't opt in. 30 asks an hour per party.

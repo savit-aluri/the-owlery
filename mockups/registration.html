@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorting Hat Registration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a candlelit invitation to a friends' gift exchange
+   IDEA a wizarding-school letter you fill in under an enchanted night ceiling
+   PICTURE the parchment letter itself, with floating candles and stars drifting behind it
+   COLOUR night plum ground, parchment, iron-gall ink, candle gold, wax crimson
+   TYPE Magic School for titles (Cormorant Garamond until the file is there), EB Garamond for everything else
+   LAYOUT one column: title, how-it-works timeline and candle progress, then the letter; same on phone with tighter gutters */
+@font-face{font-family:"Magic School";src:url("fonts/magic-school.one.ttf") format("truetype");font-display:swap}
+:root{color-scheme:dark;--ink:#2b1d12;--ink2:#5b4630;--brown:#3b2412;--gold:#e3b55b;--gold2:#f7e3ad;--wax:#8d1c22}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{background:#120d24;scroll-padding-top:24px}
+body{margin:0;min-height:100vh;color:var(--gold2);font:18px/1.55 "EB Garamond",Georgia,serif;background:radial-gradient(120% 80% at 50% -10%,#3b2b66 0%,#1d1538 45%,#0c0817 100%) fixed;overflow-x:clip}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sky{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.star{position:absolute;border-radius:50%;background:#fff6d8;opacity:.15;animation:tw var(--d) ease-in-out var(--dl) infinite alternate}
+@keyframes tw{to{opacity:.95}}
+.candle{position:absolute;display:flex;flex-direction:column;align-items:center;width:var(--w);opacity:0;animation:appear 1.6s ease var(--ap) forwards,bob var(--d) ease-in-out var(--dl) infinite alternate}
+@keyframes appear{to{opacity:var(--o)}}
+@keyframes bob{from{transform:translateY(0)}to{transform:translateY(var(--rise))}}
+.flame{display:block;width:calc(var(--w)*.62);height:calc(var(--w)*1.25);border-radius:50% 50% 50% 50%/62% 62% 38% 38%;background:radial-gradient(ellipse at 50% 72%,#fff 0 14%,#ffeeb0 28%,#f8b44c 58%,rgba(240,110,40,0) 74%);transform-origin:50% 90%;animation:flick var(--f) ease-in-out infinite alternate}
+@keyframes flick{0%{transform:scale(1,1) rotate(-2deg)}35%{transform:scale(.9,1.1) rotate(2deg)}70%{transform:scale(1.05,.94) rotate(-1deg)}100%{transform:scale(.96,1.12) rotate(3deg)}}
+.wick{display:block;width:2px;height:5px;background:#3a2a1c}
+.wax{position:relative;display:block;width:100%;height:var(--h);border-radius:3px 3px 2px 2px;background:linear-gradient(90deg,#b9aa86,#fbf4e2 38%,#efe4c8 62%,#a99873)}
+.wax::before{content:"";position:absolute;top:0;left:18%;width:28%;height:38%;border-radius:0 0 6px 6px;background:linear-gradient(90deg,#efe5cb,#fffaf0)}
+.glow{position:absolute;left:50%;top:calc(var(--w)*.55);width:calc(var(--w)*8);height:calc(var(--w)*8);transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(255,205,120,.42),rgba(255,170,80,.12) 38%,transparent 66%);animation:pulse var(--f2) ease-in-out infinite alternate;pointer-events:none}
+@keyframes pulse{from{opacity:.6}to{opacity:1}}
+.wrap{position:relative;z-index:1;max-width:780px;margin:0 auto;padding:clamp(120px,20vh,180px) max(16px,4vw) 48px}
+.hd{animation:drop 1s ease both}
+@keyframes drop{from{opacity:0;transform:translateY(-14px)}}
+h1{margin:0;font:400 clamp(36px,6.4vw,60px)/1.05 "Magic School","Cormorant Garamond",Georgia,serif;text-wrap:balance;color:var(--gold);background:linear-gradient(100deg,#c98f2e 0%,#f9e7b0 20%,#d9a443 40%,#c98f2e 60%,#ffeec2 80%,#c98f2e 100%) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:shine 8s linear infinite}
+@keyframes shine{to{background-position:200% 0}}
+.intro{max-width:60ch;margin:14px 0 0;font-size:19px;color:#efdcb0}
+.howh{margin:30px 0 16px;font:400 27px/1.1 "Magic School","Cormorant Garamond",Georgia,serif;color:var(--gold)}
+.how{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin:0;padding:0;list-style:none}
+.how::before{content:"";position:absolute;left:8px;right:8px;top:8px;height:2px;background:linear-gradient(90deg,rgba(227,181,91,.15),rgba(227,181,91,.65),rgba(227,181,91,.15))}
+.how li{position:relative;padding-top:28px;animation:drop .8s ease both;animation-delay:calc(.4s + var(--i) * .15s)}
+.how li::before{content:"";position:absolute;top:0;left:0;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle,#fff6d0 0 22%,#f3b64c 50%,rgba(240,140,50,0) 72%);animation:pulse 2.2s ease-in-out infinite alternate}
+.how time{display:block;font:600 14px/1.3 "EB Garamond",Georgia,serif;color:#cdb37a;white-space:nowrap}
+.how b{display:block;margin:3px 0 4px;font:700 16px/1.25 "EB Garamond",Georgia,serif;color:#fff1cf}
+.how p{margin:0;font-size:16px;line-height:1.4;color:#e6d3a6}
+@media(max-width:760px){
+.how{grid-template-columns:minmax(0,1fr);gap:14px}
+.how::before{left:8px;right:auto;top:10px;bottom:10px;width:2px;height:auto;background:linear-gradient(rgba(227,181,91,.15),rgba(227,181,91,.65),rgba(227,181,91,.15))}
+.how li{padding:0 0 0 32px}
+.how time{display:inline;margin-right:8px}
+.how b{display:inline}
+.how p{margin-top:2px}
+}
+.prog{display:flex;align-items:flex-end;flex-wrap:wrap;gap:2px;margin:26px 0 14px}
+.pc{position:relative;appearance:none;border:0;background:none;width:44px;height:66px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 0 4px;cursor:pointer;--w:12px;--h:28px;--f:1.1s;--f2:2s}
+.pc:disabled{cursor:default}
+.pc .wax{width:12px;transition:transform .3s}
+.pc:not(:disabled):hover .wax{transform:translateY(-3px)}
+.pc .glow{opacity:0;animation:none;transition:opacity .6s;top:22px}
+.pc.cur .glow{opacity:1}
+.fl{display:block;opacity:0;transform:scale(.2);transform-origin:50% 100%;transition:opacity .5s,transform .5s cubic-bezier(.3,1.6,.5,1)}
+.pc.lit .fl{opacity:1;transform:none}
+.pc:focus-visible{outline:3px solid var(--gold);outline-offset:2px;border-radius:6px}
+.plabel{margin:0 0 14px 12px;font:600 16px "EB Garamond",Georgia,serif;color:#f3dca0}
+.parch{position:relative;color:var(--ink);background:radial-gradient(ellipse at 15% 8%,rgba(255,255,255,.5),transparent 45%),radial-gradient(ellipse at 85% 95%,rgba(150,105,45,.28),transparent 55%),linear-gradient(170deg,#f5ead0,#ead7aa);border-radius:6px;box-shadow:inset 0 0 70px rgba(120,78,28,.38),0 24px 50px rgba(0,0,0,.45);padding:clamp(22px,5vw,48px)}
+.letter{transform-origin:50% 0;animation:unfurl 1.2s cubic-bezier(.2,.8,.2,1) .35s both}
+@keyframes unfurl{from{clip-path:inset(0 0 100% 0);transform:scaleY(.96)}to{clip-path:inset(0 0 0 0);transform:none}}
+.letter.fold{animation:fold .9s ease-in forwards}
+@keyframes fold{to{transform:perspective(900px) rotateX(55deg) translateY(-160px) scale(.15);opacity:0}}
+.step h2,.sent h2{font:400 clamp(28px,4.4vw,36px)/1.1 "Magic School","Cormorant Garamond",Georgia,serif;margin:0 0 8px;color:var(--brown);text-wrap:balance;outline:none}
+.lede{margin:0 0 24px;color:var(--ink2);font-style:italic}
+.in-f{animation:pageF .7s cubic-bezier(.2,.8,.2,1) both}
+.in-b{animation:pageB .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pageF{from{opacity:0;transform:perspective(1100px) rotateY(-16deg) translateX(40px)}}
+@keyframes pageB{from{opacity:0;transform:perspective(1100px) rotateY(16deg) translateX(-40px)}}
+.in-f h2,.in-b h2{animation:quill 1s ease-out .1s both}
+@keyframes quill{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.in-f .lede,.in-b .lede{animation:inkin .8s ease .5s both}
+@keyframes inkin{from{opacity:0}}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+legend{padding:0}
+.f{margin:0 0 26px}
+.lab{display:block;font:600 17px/1.3 "EB Garamond",Georgia,serif;color:var(--brown);margin:0 0 10px}
+input[type=text],textarea{width:100%;font:18px/1.4 "EB Garamond",Georgia,serif;color:var(--ink);background:rgba(255,251,240,.55) linear-gradient(#a8701f,#a8701f) no-repeat 0 100%/0 2px;border:1px solid rgba(91,70,48,.35);border-radius:4px;padding:10px 12px;transition:background-size .6s ease,border-color .3s,background-color .3s}
+input[type=text]:focus,textarea:focus{outline:none;background-color:rgba(255,253,246,.85);background-size:100% 2px;border-color:#8a5a1c;box-shadow:0 0 0 3px rgba(227,181,91,.45)}
+::placeholder{color:#8b765a;font-style:italic}
+textarea{min-height:84px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.opt{position:relative;display:inline-flex}
+.opt input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.opt span{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border:1px solid rgba(91,70,48,.4);border-radius:999px;background:rgba(255,251,240,.5);font-size:17px;line-height:1.2;transition:transform .25s,background-color .25s,border-color .25s,box-shadow .25s,opacity .25s;cursor:pointer}
+.opt:hover span{transform:translateY(-2px);border-color:#9a6a26;box-shadow:0 6px 14px -6px rgba(120,70,20,.55)}
+.opt input:checked+span{background:var(--brown);color:var(--gold2);border-color:var(--brown);animation:pop .4s}
+@keyframes pop{40%{transform:scale(1.08)}}
+.opt input:focus-visible+span{outline:3px solid #c98f2e;outline-offset:2px}
+.pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 22px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}
+.pair .opt{display:flex}
+.pair .opt span{width:100%;justify-content:center;text-align:center;border-radius:6px;padding:8px 10px}
+.pair b{font-weight:400;font-style:italic;font-size:15px;color:var(--ink2)}
+.pair .opt input:checked+span{animation:flip .45s ease}
+@keyframes flip{from{transform:rotateX(90deg)}}
+.pair:has(input:checked) .opt input:not(:checked)+span{opacity:.5}
+.sl{display:grid;grid-template-columns:7.2em minmax(0,1fr) 7.2em;align-items:center;gap:12px}
+.sl span{font-size:16px}
+.sl span:last-child{text-align:right}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;cursor:pointer;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#7a4e1f,#d9a443)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#7a4e1f,#d9a443)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#d24a52,#8d1c22 60%,#5e0f14);border:2px solid #f2e6c8;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:transform .2s}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#d24a52,#8d1c22 60%,#5e0f14);border:2px solid #f2e6c8}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.25)}
+input[type=range]:focus-visible{outline:3px solid #c98f2e;outline-offset:2px;border-radius:6px}
+.shops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.shop{position:relative;display:block;cursor:pointer}
+.shop input{position:absolute;opacity:0;width:1px;height:1px}
+.front{position:relative;display:block;height:100%;border:1px solid rgba(91,70,48,.4);border-radius:6px;overflow:hidden;background:rgba(255,251,240,.55);transition:transform .3s,box-shadow .3s,border-color .3s}
+.aw{position:relative;display:block;height:24px;background:repeating-linear-gradient(90deg,var(--a) 0 16px,#f6ecd2 16px 32px);transform-origin:50% 0}
+.aw::after{content:"";position:absolute;left:0;right:0;top:100%;height:9px;background:radial-gradient(circle at 8px 0,var(--a) 7px,transparent 7.5px) 0 0/32px 9px repeat-x}
+.front b{display:block;font:700 16px/1.2 "EB Garamond",Georgia,serif;padding:18px 12px 4px;color:var(--brown)}
+.front small{display:block;padding:0 12px 14px;font-style:italic;font-size:15px;color:var(--ink2)}
+.tag{position:absolute;right:8px;bottom:8px;font:600 13px "EB Garamond",Georgia,serif;font-style:normal;color:#5b2a12;background:#f3d27f;border-radius:999px;padding:2px 9px;opacity:0;transform:translateY(6px) scale(.8);transition:opacity .3s,transform .4s cubic-bezier(.3,1.6,.5,1)}
+.shop:hover .front{transform:translateY(-3px) rotate(-.6deg);box-shadow:0 10px 22px -12px rgba(120,70,20,.7)}
+.shop:hover .aw{animation:sway .7s ease-in-out}
+@keyframes sway{30%{transform:skewX(-6deg)}70%{transform:skewX(4deg)}}
+.shop input:checked+.front{border-color:var(--brown);box-shadow:0 0 0 2px var(--brown),0 10px 22px -10px rgba(120,70,20,.6);transform:translateY(-3px)}
+.shop input:checked+.front .tag{opacity:1;transform:none}
+.shop input:focus-visible+.front{outline:3px solid #c98f2e;outline-offset:3px}
+.sum{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 18px;margin:0 0 22px;padding:16px 18px;border:1px dashed rgba(91,70,48,.45);border-radius:6px;background:rgba(255,251,240,.4)}
+.sum div{display:contents}
+.sum dt{font:600 15px/1.5 "EB Garamond",Georgia,serif;color:var(--ink2)}
+.sum dd{margin:0;overflow-wrap:anywhere}
+.rules{margin:0 0 20px;padding-left:1.3em}
+.rules li{margin-bottom:8px}
+.rules li::marker{content:"✦  ";color:#a8701f}
+.agree{display:flex;gap:12px;align-items:flex-start;cursor:pointer;margin:0 0 24px}
+.agree input{width:22px;height:22px;accent-color:var(--wax);flex:none;margin:3px 0 0}
+.fam{margin:-8px 0 26px;padding:16px;border:1px dashed rgba(91,70,48,.45);border-radius:6px;background:rgba(255,251,240,.35);animation:inkin .5s ease}
+.famrows{counter-reset:fm}
+.famrow{counter-increment:fm;padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid rgba(91,70,48,.2);animation:drop .5s ease both}
+.famrow:last-child{border:0;margin-bottom:6px;padding-bottom:0}
+.famhd{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+.famhd b{font:600 17px "EB Garamond",Georgia,serif}
+.famhd b::after{content:" " counter(fm)}
+.lab.sm{font-size:16px;margin:12px 0 6px}
+.addfam{min-height:44px;padding:8px 18px;border:1px dashed #6b4a2b;border-radius:999px;background:transparent;color:var(--brown);font:600 16px "EB Garamond",Georgia,serif;cursor:pointer;transition:background-color .3s,transform .2s}
+.addfam:hover{background:rgba(255,251,240,.75);transform:translateY(-2px)}
+.rm{min-height:44px;padding:0 4px;border:0;background:none;color:var(--wax);font:italic 16px "EB Garamond",Georgia,serif;text-decoration:underline;cursor:pointer}
+.addfam:focus-visible,.rm:focus-visible{outline:3px solid #c98f2e;outline-offset:2px}
+.btn{min-height:48px;padding:10px 24px;border-radius:999px;font:700 16px "EB Garamond",Georgia,serif;cursor:pointer;transition:transform .2s,box-shadow .3s,background-color .3s}
+.btn:hover{transform:translateY(-2px)}
+.btn:focus-visible{outline:3px solid #c98f2e;outline-offset:3px}
+.next,.send{background:var(--brown);color:var(--gold2);border:1px solid var(--brown)}
+.next:hover,.send:hover{box-shadow:0 0 0 4px rgba(227,181,91,.35),0 0 26px rgba(227,181,91,.6)}
+.send{background:radial-gradient(circle at 30% 30%,#b8323a,#8d1c22 60%,#6a1318);border-color:#5e0f14;min-height:54px;font-size:17px}
+.back{background:transparent;color:var(--brown);border:1px solid rgba(59,36,18,.45)}
+.err{min-height:1.6em;margin:18px 0 0;color:var(--wax);font-style:italic}
+.shake{animation:shake .45s}
+@keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.nav{display:flex;justify-content:space-between;gap:12px;margin-top:6px;border-top:1px solid rgba(91,70,48,.25);padding-top:18px}
+.seal{position:absolute;right:clamp(14px,4vw,34px);bottom:-30px;width:88px;height:88px;opacity:0;pointer-events:none}
+.seal.stamp{animation:stamp .55s cubic-bezier(.3,1.5,.5,1) forwards}
+@keyframes stamp{from{opacity:0;transform:scale(2.3) rotate(-30deg)}to{opacity:1;transform:scale(1) rotate(-8deg)}}
+.sent p{margin:0 0 18px}
+.note{margin:36px 0 0;font-size:15px;font-style:italic;color:#bba57a}
+.owl{position:fixed;left:0;top:0;width:130px;z-index:40;pointer-events:none;opacity:0}
+.owl.fly{animation:fly 2.8s cubic-bezier(.45,.05,.55,.95) forwards}
+@keyframes fly{0%{opacity:0;transform:translate(-150px,70vh) rotate(-6deg)}10%{opacity:1}45%{transform:translate(40vw,42vh) rotate(-14deg)}72%{transform:translate(70vw,26vh) rotate(-6deg)}100%{opacity:1;transform:translate(calc(100vw + 80px),0) rotate(-18deg) scale(.6)}}
+.owl .wing{transform-origin:58px 46px;animation:flap .26s ease-in-out infinite alternate}
+@keyframes flap{to{transform:scaleY(-.55)}}
+.spark{position:fixed;width:var(--sz);height:var(--sz);margin:calc(var(--sz)/-2) 0 0 calc(var(--sz)/-2);border-radius:50%;pointer-events:none;z-index:60;background:radial-gradient(circle,#fff 0 25%,#ffe08a 45%,rgba(255,190,80,0) 70%);animation:spk .75s ease-out forwards}
+@keyframes spk{from{opacity:1;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.2)}}
+@media(max-width:600px){
+.pairs{grid-template-columns:minmax(0,1fr)}
+.shops{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sl{grid-template-columns:6.2em minmax(0,1fr) 6.2em;gap:8px}
+.sl span{font-size:15px}
+.sum{grid-template-columns:minmax(0,1fr);gap:2px}
+.sum dd{margin-bottom:8px}
+.plabel{flex-basis:100%;margin:6px 0 0}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.candle{opacity:var(--o)}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="hat" viewBox="0 0 64 56"><path d="M13 47C17 37 21 24 28 14C33 7 40 3 47 5C43 8 41 12 41 18C43 29 47 39 51 47Z" fill="currentColor"/><ellipse cx="32" cy="48" rx="29" ry="6.5" fill="currentColor"/><path d="M21 40Q30 35 40 40M26 30Q31 27 37 30M31 18Q35 16 39 19" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="2" stroke-linecap="round"/></symbol></svg>
+<div class="sky" id="sky" aria-hidden="true"></div>
+<main class="wrap">
+<header class="hd">
+<h1>The Sorting Hat Exchange</h1>
+<p class="intro">Our Christmas Secret Santa, for friends old and new.</p>
+<h2 class="howh">How it works</h2>
+<ol class="how">
+<li style="--i:0"><time>Now</time><b>Send your letter</b><p>Ask to join and fill in your Pensieve. About five minutes.</p></li>
+<li style="--i:1"><time>Soon after</time><b>The host lets you in</b><p>You get a private link. Keep it: it's your key.</p></li>
+<li style="--i:2"><time>Thu 10 Dec</time><b>The Hat draws</b><p>Sign-ups close and everyone gets one giftee at random. Nobody sees the pairs, the host included.</p></li>
+<li style="--i:3"><time>10 to 23 Dec</time><b>Find your gift</b><p>Open your link to read your giftee's Pensieve, with AI gift ideas if they said yes. Up to $30.</p></li>
+<li style="--i:4"><time>Thu 24 Dec</time><b>Gift night</b><p>Bring your gift and swap.</p></li>
+</ol>
+<div class="prog" id="prog"><p class="plabel" id="plabel"></p></div>
+</header>
+
+<form class="letter parch" id="letter" novalidate autocomplete="off">
+<section class="step" aria-labelledby="h0">
+<h2 id="h0" tabindex="-1">Who's asking to join?</h2>
+<p class="lede">A few things so the group can get to know you, even if you've never met.</p>
+<div class="f"><label class="lab" for="nm">What do your friends call you?</label><input type="text" id="nm" name="nm" maxlength="40" placeholder="Priya, Tom, Big Dave…"></div>
+<fieldset class="f"><legend class="lab">How do you know the host?</legend><div class="chips" id="how"></div></fieldset>
+<fieldset class="f"><legend class="lab">Bringing family along?</legend><div class="chips" id="bring"></div></fieldset>
+<div class="fam" id="fam" hidden><div class="famrows" id="famrows"></div><button type="button" class="addfam" id="addfam">Add another family member</button></div>
+</section>
+
+<section class="step" aria-labelledby="h1s" hidden>
+<h2 id="h1s" tabindex="-1">Pour a few memories into the Pensieve</h2>
+<p class="lede">No wishlists. Pick fast, without thinking too hard. Your Secret Santa reads this and works out the rest.</p>
+<fieldset class="f"><legend class="lab">This or that?</legend><div class="pairs" id="pairs"></div></fieldset>
+<fieldset class="f"><legend class="lab">Where do you sit?</legend><div id="sliders"></div></fieldset>
+<fieldset class="f"><legend class="lab">Which shop could you lose a whole afternoon in?</legend><div class="shops" id="shops"></div></fieldset>
+</section>
+
+<section class="step" aria-labelledby="h2s" hidden>
+<h2 id="h2s" tabindex="-1">Now, in your own words</h2>
+<p class="lede">Skip any you like. The more you pour in, the better your gift.</p>
+<div class="f"><label class="lab" for="loved">Something you've loved lately</label><input type="text" id="loved" name="loved" maxlength="120" placeholder="A song, a show, a book, a café down the road…"></div>
+<div class="f"><label class="lab" for="sun">Describe a perfect slow Sunday</label><textarea id="sun" name="sun" maxlength="400" placeholder="Late breakfast, a long walk, a film I've seen ten times…"></textarea></div>
+<div class="f"><label class="lab" for="learn">Something you keep meaning to learn or try</label><textarea id="learn" name="learn" maxlength="400" placeholder="Pottery, sourdough, the guitar hiding in my cupboard…"></textarea></div>
+<div class="f"><label class="lab" for="day">A small thing that always makes your day</label><textarea id="day" name="day" maxlength="400" placeholder="Fresh bread, a good playlist, a handwritten note…"></textarea></div>
+</section>
+
+<section class="step" aria-labelledby="h3s" hidden>
+<h2 id="h3s" tabindex="-1">Owl's warnings</h2>
+<p class="lede">Allergies and hard no's, so your Santa doesn't get it wrong. This is the one part that's about gifts.</p>
+<fieldset class="f"><legend class="lab">Please avoid</legend><div class="chips" id="nos"></div></fieldset>
+<div class="f"><label class="lab" for="noelse">Anything else?</label><input type="text" id="noelse" name="noelse" maxlength="120" placeholder="Nothing with cats on it. I have enough."></div>
+</section>
+
+<section class="step" aria-labelledby="h4s" hidden>
+<h2 id="h4s" tabindex="-1">Seal your letter</h2>
+<p class="lede">Here's what you're sending.</p>
+<dl class="sum" id="sum"></dl>
+<ul class="rules">
+<li>The host approves who joins. Then the Hat draws everyone's giftee at random, and nobody sees the pairs, the host included.</li>
+<li>You and the family you bring are never drawn for each other.</li>
+<li>Only your Secret Santa reads your Pensieve. Everyone else sees only your name and how you know the host.</li>
+</ul>
+<label class="agree"><input type="checkbox" id="ai" name="ai" value="yes"><span>Let an AI (Claude) read my Pensieve and suggest gift ideas to my Santa.</span></label>
+<button type="button" class="btn send" id="send">Seal it and send the owl</button>
+</section>
+
+<p class="err" id="err" aria-live="polite"></p>
+<div class="nav" id="nav"><button type="button" class="btn back" id="back">Back</button><button type="button" class="btn next" id="next">Next</button></div>
+<svg class="seal" id="seal" viewBox="0 0 100 100" aria-hidden="true"></svg>
+</form>
+
+<section class="sent parch" id="sent" aria-labelledby="hs" hidden>
+<h2 id="hs" tabindex="-1">Your owl is on its way</h2>
+<p>Your letter is with the host. Once they approve you, you'll get your own private link to come back to.</p>
+<p>On draw night the Hat pairs everyone at random, and your giftee's Pensieve will be waiting for you.</p>
+<button type="button" class="btn back" id="again">Write another letter</button>
+</section>
+
+<p class="note">Preview with a sample budget and dates. Nothing is sent or saved yet.</p>
+</main>
+
+<svg class="owl" id="owl" viewBox="0 0 120 90" aria-hidden="true">
+<path d="M22 46L4 39L9 50L4 59L24 54Z" fill="#6b4a2b"/>
+<ellipse cx="50" cy="50" rx="30" ry="19" fill="#8a6239"/>
+<ellipse cx="58" cy="56" rx="18" ry="11" fill="#dcc39c"/>
+<path d="M52 66v-5M66 66v-5" stroke="#c79a3b" stroke-width="2.5" stroke-linecap="round"/>
+<rect x="46" y="65" width="27" height="18" rx="2" fill="#f2e6c8" stroke="#b89a68"/>
+<path d="M46 66L59.5 76L73 66" fill="none" stroke="#b89a68"/>
+<circle cx="59.5" cy="75" r="3.2" fill="#8d1c22"/>
+<path d="M72 27L74 15L81 24ZM87 23L93 13L95 25Z" fill="#6b4a2b"/>
+<circle cx="83" cy="37" r="16" fill="#8a6239"/>
+<circle cx="87" cy="39" r="10" fill="#e8d6b3"/>
+<circle cx="90" cy="37" r="4.6" fill="#f2b233"/><circle cx="91" cy="37" r="2.2" fill="#1b120a"/>
+<path d="M96 40L103 43.5L96 47Z" fill="#c79a3b"/>
+<g class="wing"><path d="M34 46C42 14 66 6 78 15C66 21 60 33 58 46Z" fill="#6b4a2b"/><path d="M44 40Q52 26 66 18M50 44Q56 32 70 22" stroke="#4e341d" stroke-width="2" fill="none"/></g>
+</svg>
+
+<script>
+{
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let seed = 11;
+const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const HOW = ['School', 'Work', 'Family', 'A friend of a friend', 'Somewhere else'];
+const PAIRS = [['Tea','Coffee'], ['Mountains','Beach'], ['Night in','Night out'], ['Sweet','Savoury'], ['A good book','A good series'], ['Early bird','Night owl']];
+const SLIDERS = [['Homebody','Adventurer'], ['Practical','Sentimental'], ['Minimalist','Collector']];
+const SHOPS = [
+  {n:'The sweet shop', d:'Treats, fizzy things, the pick and mix', a:'#c2416b'},
+  {n:'The bookshop', d:'Books, journals, a quiet corner', a:'#2f5d8a'},
+  {n:'The sports shop', d:'Kit, gear, anything active', a:'#9a3b1e'},
+  {n:'The vintage market', d:'Old, handmade, one of a kind', a:'#4a3424'},
+  {n:'The garden centre', d:'Plants, pets, living things', a:'#3f6b3a'},
+  {n:'The games shop', d:'Board games, puzzles, gadgets', a:'#d0661e'}
+];
+const NOS = ['Nuts', 'Dairy', 'Gluten', 'Alcohol', 'Chocolate', 'Strong scents', 'Ornaments and clutter', 'More mugs'];
+const NAMES = ['Your letter', 'Quick choices', 'In your words', "Owl's warnings", 'Seal it'];
+
+const opt = (type, name, v) => `<label class="opt"><input type="${type}" name="${name}" value="${v}"><span>${v}</span></label>`;
+$('how').innerHTML = HOW.map(v => opt('radio', 'how', v)).join('');
+$('nos').innerHTML = NOS.map(v => opt('checkbox', 'no', v)).join('');
+const REL = ['Mom', 'Dad', 'Sibling', 'Other family'];
+const MAXFAM = 3;
+$('bring').innerHTML = ['Just me', 'Bringing family'].map(v => opt('radio', 'bring', v)).join('');
+const famBox = $('fam'), famRows = $('famrows'), addFam = $('addfam');
+let famN = 0;
+const addRow = () => {
+  if (famRows.children.length >= MAXFAM) return;
+  const i = famN++;
+  famRows.insertAdjacentHTML('beforeend', `<div class="famrow"><div class="famhd"><b>Family member</b>${famRows.children.length ? '<button type="button" class="rm" data-rm>Remove</button>' : ''}</div><div class="chips">${REL.map(r => opt('radio', 'rel' + i, r)).join('')}</div><label class="lab sm" for="fn${i}">Their name</label><input type="text" id="fn${i}" name="fn${i}" data-fam="name" maxlength="40" placeholder="Asha"><label class="lab sm" for="fl${i}">What do they like?</label><input type="text" id="fl${i}" name="fl${i}" data-fam="likes" maxlength="160" placeholder="Gardening, old film songs, very strong chai"></div>`);
+  addFam.hidden = famRows.children.length >= MAXFAM;
+};
+const famList = () => famBox.hidden ? [] : [...famRows.querySelectorAll('.famrow')].map(r => ({
+  name: r.querySelector('[data-fam="name"]').value.trim(),
+  rel: r.querySelector('input[type="radio"]:checked')?.value || '',
+  likes: r.querySelector('[data-fam="likes"]').value.trim()
+}));
+addFam.addEventListener('click', () => { addRow(); famRows.lastElementChild.querySelector('[data-fam="name"]').focus(); });
+famRows.addEventListener('click', e => {
+  const b = e.target.closest('[data-rm]');
+  if (!b) return;
+  b.closest('.famrow').remove();
+  addFam.hidden = famRows.children.length >= MAXFAM;
+});
+$('pairs').innerHTML = PAIRS.map((p, i) => `<fieldset class="pair"><legend class="sr">${p[0]} or ${p[1]}</legend>${opt('radio', 'p' + i, p[0])}<b>or</b>${opt('radio', 'p' + i, p[1])}</fieldset>`).join('');
+$('sliders').innerHTML = SLIDERS.map((s, i) => `<div class="sl"><span>${s[0]}</span><input type="range" id="s${i}" name="s${i}" min="0" max="100" value="50" aria-label="${s[0]} or ${s[1]}"><span>${s[1]}</span></div>`).join('');
+$('shops').innerHTML = SHOPS.map(s => `<label class="shop"><input type="radio" name="shop" value="${s.n}"><span class="front" style="--a:${s.a}"><span class="aw"></span><b>${s.n}</b><small>${s.d}</small><em class="tag">That's me</em></span></label>`).join('');
+
+// Enchanted ceiling: stars, a row of candles overhead, more down both sides
+let sky = '';
+for (let i = 0; i < 70; i++) {
+  const sz = (1 + rnd() * 2).toFixed(1);
+  sky += `<i class="star" style="left:${(rnd() * 100).toFixed(2)}%;top:${(rnd() * 75).toFixed(2)}%;width:${sz}px;height:${sz}px;--d:${(2 + rnd() * 4).toFixed(2)}s;--dl:${(-rnd() * 5).toFixed(2)}s"></i>`;
+}
+const spots = [];
+for (let i = 0; i < 10; i++) spots.push([3 + i * 9.6 + rnd() * 3, 1 + rnd() * 4, true]);
+for (let i = 0; i < 14; i++) spots.push([i % 2 ? 88 + rnd() * 8 : 2 + rnd() * 8, 18 + rnd() * 72, false]);
+spots.forEach(([x, y, top], i) => {
+  const depth = rnd();
+  const w = Math.round(top ? 8 + depth * 5 : 9 + depth * 9);
+  const h = Math.round(w * (top ? 2.5 + rnd() : 3.2 + rnd() * 2));
+  sky += `<div class="candle" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--w:${w}px;--h:${h}px;--o:${(.45 + depth * .55).toFixed(2)};--d:${(3 + rnd() * 3).toFixed(2)}s;--dl:${(-rnd() * 4).toFixed(2)}s;--rise:${-(6 + rnd() * 14).toFixed(1)}px;--f:${(.9 + rnd() * .9).toFixed(2)}s;--f2:${(1.6 + rnd() * 1.6).toFixed(2)}s;--ap:${(.1 + i * .06).toFixed(2)}s"><i class="glow"></i><i class="flame"></i><i class="wick"></i><i class="wax"></i></div>`;
+});
+$('sky').innerHTML = sky;
+
+let seal = '';
+for (let i = 0; i < 11; i++) {
+  const a = i / 11 * Math.PI * 2;
+  seal += `<circle cx="${(50 + 41 * Math.cos(a)).toFixed(1)}" cy="${(50 + 41 * Math.sin(a)).toFixed(1)}" r="${(7 + rnd() * 3).toFixed(1)}" fill="#8d1c22"/>`;
+}
+$('seal').innerHTML = seal + '<circle cx="50" cy="50" r="42" fill="#8d1c22"/><circle cx="50" cy="50" r="31" fill="#a52a33" stroke="#5e0f14" stroke-width="2.5"/><svg x="29" y="30" width="42" height="37" viewBox="0 0 64 56" color="#5e0f14"><use href="#hat"/></svg>';
+
+// Wand sparkles
+let live = 0;
+const spark = (x, y, n) => {
+  if (reduce) return;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement('i');
+    const a = Math.random() * Math.PI * 2;
+    const r = n > 1 ? 20 + Math.random() * 45 : 6 + Math.random() * 14;
+    s.className = 'spark';
+    s.style.cssText = `left:${x}px;top:${y}px;--dx:${(Math.cos(a) * r).toFixed(1)}px;--dy:${(Math.sin(a) * r + (n > 1 ? 0 : 18)).toFixed(1)}px;--sz:${(3 + Math.random() * 4).toFixed(1)}px`;
+    document.body.appendChild(s);
+    live++;
+    s.addEventListener('animationend', () => { s.remove(); live--; }, {once: true});
+  }
+};
+const burst = el => { const r = el.getBoundingClientRect(); spark(r.left + r.width / 2, r.top + r.height / 2, 14); };
+if (matchMedia('(pointer: fine)').matches) {
+  let last = 0;
+  addEventListener('pointermove', e => {
+    const now = performance.now();
+    if (now - last < 28 || live > 40) return;
+    last = now;
+    spark(e.clientX, e.clientY, 1);
+  });
+  addEventListener('pointerdown', e => spark(e.clientX, e.clientY, 8));
+}
+
+// Steps and candle progress
+const form = $('letter'), steps = [...form.querySelectorAll('.step')];
+const prog = $('prog'), plabel = $('plabel'), back = $('back'), next = $('next'), err = $('err');
+let step = 0, maxSeen = 0;
+prog.insertAdjacentHTML('afterbegin', NAMES.map((n, i) => `<button type="button" class="pc" data-i="${i}" aria-label="Step ${i + 1}: ${n}"><i class="glow"></i><i class="fl"><i class="flame"></i></i><i class="wick"></i><i class="wax"></i></button>`).join(''));
+const pcs = [...prog.querySelectorAll('.pc')];
+
+const paint = () => {
+  pcs.forEach((b, i) => {
+    b.classList.toggle('lit', i <= step);
+    b.classList.toggle('cur', i === step);
+    b.disabled = i > maxSeen;
+    if (i === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+  });
+  plabel.textContent = `Step ${step + 1} of ${NAMES.length}: ${NAMES[step]}`;
+  back.style.visibility = step ? 'visible' : 'hidden';
+  next.hidden = step === steps.length - 1;
+};
+
+const v = n => form.querySelector(`[name="${n}"]:checked`)?.value || '';
+const fillSummary = () => {
+  const words = ['loved', 'sun', 'learn', 'day'].filter(id => $(id).value.trim()).length;
+  const picks = PAIRS.filter((p, i) => v('p' + i)).length;
+  const nos = [...form.querySelectorAll('[name="no"]:checked')].map(c => c.value);
+  if ($('noelse').value.trim()) nos.push($('noelse').value.trim());
+  const rows = [
+    ['Name', $('nm').value.trim()],
+    ['Knows the host from', v('how')],
+    ['Bringing', famList().map(f => f.name + (f.rel ? ` (${f.rel})` : '') + (f.likes ? `, likes ${f.likes}` : '')).join('; ') || 'Just themselves'],
+    ['Could lose an afternoon in', v('shop')],
+    ['Pensieve', `${picks + words + (v('shop') ? 1 : 0)} of 11 answered`],
+    ['Owl never carries', nos.join(', ') || 'Nothing listed']
+  ];
+  $('sum').innerHTML = rows.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val || 'Not given')}</dd></div>`).join('');
+};
+
+const valid = () => {
+  if (step !== 0) return true;
+  const nm = $('nm').value.trim();
+  const famMissing = famList().some(f => !f.name);
+  const msg = !nm ? 'Tell us what to call you first.' : famMissing ? "Add a name for each family member you're bringing." : '';
+  err.textContent = msg;
+  if (msg) {
+    err.classList.remove('shake'); void err.offsetWidth; err.classList.add('shake');
+    if (!nm) $('nm').focus();
+  }
+  return !msg;
+};
+
+const go = (n, anim = true) => {
+  if (n < 0 || n >= steps.length) return;
+  const cls = n >= step ? 'in-f' : 'in-b';
+  steps[step].hidden = true;
+  const s = steps[n];
+  s.hidden = false;
+  s.classList.remove('in-f', 'in-b');
+  if (anim && !reduce) { void s.offsetWidth; s.classList.add(cls); }
+  step = n;
+  maxSeen = Math.max(maxSeen, n);
+  err.textContent = '';
+  if (n === steps.length - 1) fillSummary();
+  paint();
+  if (form.getBoundingClientRect().top < 0) form.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  if (anim) s.querySelector('h2').focus({preventScroll: true});
+};
+
+next.addEventListener('click', () => { if (valid()) go(step + 1); });
+back.addEventListener('click', () => go(step - 1));
+prog.addEventListener('click', e => {
+  const b = e.target.closest('.pc');
+  if (!b || b.disabled) return;
+  const i = +b.dataset.i;
+  if (i > step && !valid()) return;
+  go(i);
+});
+form.addEventListener('submit', e => { e.preventDefault(); if (step < steps.length - 1 && valid()) go(step + 1); });
+form.addEventListener('change', e => {
+  if (e.target.name === 'shop' && e.target.checked) burst(e.target.parentElement);
+  if (e.target.name === 'bring') {
+    famBox.hidden = v('bring') !== 'Bringing family';
+    if (!famBox.hidden && !famRows.children.length) addRow();
+  }
+});
+
+// Seal, fold, and send the owl
+const owl = $('owl'), sent = $('sent'), nav = $('nav'), sealEl = $('seal');
+$('send').addEventListener('click', () => {
+  nav.hidden = true;
+  $('send').disabled = true;
+  sealEl.classList.add('stamp');
+  setTimeout(() => burst(sealEl), 300);
+  setTimeout(() => form.classList.add('fold'), reduce ? 0 : 900);
+  setTimeout(() => { owl.classList.remove('fly'); void owl.getBoundingClientRect(); owl.classList.add('fly'); }, reduce ? 0 : 1300);
+  setTimeout(() => {
+    form.hidden = true;
+    sent.hidden = false;
+    sent.classList.remove('in-f'); void sent.offsetWidth; sent.classList.add('in-f');
+    plabel.textContent = 'Sent. Waiting for the host to approve you.';
+    if (sent.getBoundingClientRect().top < 0) sent.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+    $('hs').focus({preventScroll: true});
+  }, reduce ? 0 : 2000);
+});
+$('again').addEventListener('click', () => {
+  form.reset();
+  famRows.innerHTML = '';
+  famBox.hidden = true;
+  addFam.hidden = false;
+  famN = 0;
+  sent.hidden = true;
+  form.hidden = false;
+  form.classList.remove('fold');
+  sealEl.classList.remove('stamp');
+  nav.hidden = false;
+  $('send').disabled = false;
+  maxSeen = 0;
+  go(0, false);
+  scrollTo({top: 0, behavior: reduce ? 'auto' : 'smooth'});
+});
+
+// Keep a half-written letter across live reloads
+const snap = () => {
+  const f = {};
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    if (el.type === 'radio' || el.type === 'checkbox') { if (el.checked) f[el.name + '|' + el.value] = 1; }
+    else f[el.name] = el.value;
+  }
+  return {step, maxSeen, f};
+};
+const start = d => {
+  if (d && d.f) {
+    for (const el of form.elements) {
+      if (!el.name) continue;
+      if (el.type === 'radio' || el.type === 'checkbox') el.checked = !!d.f[el.name + '|' + el.value];
+      else if (el.name in d.f) el.value = d.f[el.name];
+    }
+    maxSeen = d.maxSeen || 0;
+    go(d.step || 0, false);
+  } else paint();
+};
+window.claude?.hot?.snapshot?.(snap);
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>

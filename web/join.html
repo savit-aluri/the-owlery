@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="description" content="You're invited to a Secret Santa. Send a short letter to join.">
+<meta name="theme-color" content="#1d1538">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="The Owlery">
+<meta property="og:title" content="You're invited to a Secret Santa">
+<meta property="og:description" content="Send a short letter to join. The host lets you in, and house-elves draw names in secret.">
+<meta property="og:url" content="__SITE__/join.html">
+<meta property="og:image" content="__SITE__/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Owlery: a Secret Santa for friends old and new, under floating candles">
+<meta name="twitter:card" content="summary_large_image">
+<title>Join the Secret Santa · The Owlery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/theme.css">
+<script type="module" src="assets/join.js"></script>
+</head>
+<body>
+<main class="wrap">
+<header class="hd">
+<p class="intro small">The Owlery</p>
+<h1 id="title">A Secret Santa</h1>
+<p class="intro" id="intro">Opening your invitation…</p>
+<ul class="facts" id="facts"></ul>
+<h2 class="howh">How it works</h2>
+<ol class="how" id="how-steps"></ol>
+<div class="prog" id="prog"><p class="plabel" id="plabel"></p></div>
+</header>
+
+<section class="parch card" id="notice" hidden><h2 id="notice-h"></h2><p id="notice-p"></p><p id="notice-a"></p></section>
+
+<form class="letter parch" id="letter" novalidate autocomplete="off" hidden>
+<p class="banner" id="already" hidden></p>
+<section class="step" aria-labelledby="h0">
+<h2 id="h0" tabindex="-1">Who's asking to join?</h2>
+<p class="lede">A few things so the group can get to know you, even if you've never met.</p>
+<div class="f" id="nm-f"><label class="lab" for="nm">What do your friends call you?</label><input type="text" id="nm" name="nm" maxlength="40" placeholder="Priya, Tom, Big Dave…"></div>
+<fieldset class="f" id="pick-f" hidden><legend class="lab">Which one are you?</legend><div class="chips" id="pick"></div><span class="hint" id="pick-hint"></span></fieldset>
+<fieldset class="f"><legend class="lab" id="how-q">How do you know the host?</legend><div class="chips" id="how"></div></fieldset>
+<div class="f" id="howElse-f" hidden><label class="lab sm" for="howElse">Where from?</label><input type="text" id="howElse" maxlength="40" placeholder="Book club, the climbing gym, next door…"></div>
+<fieldset class="f" id="bring-f"><legend class="lab">Bringing a +1?</legend><div class="chips" id="bring"></div></fieldset>
+<div class="fam" id="fam" hidden><p class="hint">A +1 comes along to the party but isn't in the draw, so they don't need to buy anything. Tell the host what they like and the host will get them something.</p><div class="famrows" id="famrows"></div><button type="button" class="addfam" id="addfam">Add another +1</button></div>
+</section>
+
+<section class="step" aria-labelledby="h1s" hidden>
+<h2 id="h1s" tabindex="-1">Pour a few memories into the Pensieve</h2>
+<p class="lede">No wishlists. Pick fast, without thinking too hard. Your Secret Santa reads this and works out the rest.</p>
+<fieldset class="f"><legend class="lab">This or that?</legend><div class="pairs" id="pairs"></div></fieldset>
+<fieldset class="f"><legend class="lab">Where do you sit?</legend><div id="sliders"></div></fieldset>
+<fieldset class="f"><legend class="lab">Which shop could you lose a whole afternoon in?</legend><div class="shops" id="shops"></div></fieldset>
+</section>
+
+<section class="step" aria-labelledby="h2s" hidden>
+<h2 id="h2s" tabindex="-1">Now, in your own words</h2>
+<p class="lede">Skip any you like. The more you pour in, the better your gift.</p>
+<div id="prompts"></div>
+</section>
+
+<section class="step" aria-labelledby="h3s" hidden>
+<h2 id="h3s" tabindex="-1">Owl's warnings</h2>
+<p class="lede">Allergies and hard no's, so your Santa doesn't get it wrong. This is the one part that's about gifts.</p>
+<fieldset class="f"><legend class="lab">Please avoid</legend><div class="chips" id="nos"></div></fieldset>
+<div class="f"><label class="lab" for="noelse">Anything else?</label><input type="text" id="noelse" name="noelse" maxlength="120" placeholder="Nothing with cats on it. I have enough."></div>
+</section>
+
+<section class="step" aria-labelledby="h4s" hidden>
+<h2 id="h4s" tabindex="-1">Seal your letter</h2>
+<p class="lede">Here's what you're sending.</p>
+<dl class="sum" id="sum"></dl>
+<ul class="rules">
+<li>The host approves who joins. Then the elves draw everyone's giftee at random. Only the host can see who has whom.</li>
+<li>Your +1s aren't in the draw. They don't buy a gift, and the host gets them one.</li>
+<li>Only your Secret Santa reads your Pensieve. Everyone else sees only your name and how you know the host.</li>
+</ul>
+<label class="agree"><input type="checkbox" id="ai" name="ai" value="yes"><span>Let an AI (Claude) read my Pensieve and suggest gift ideas to my Santa.</span></label>
+<button type="button" class="btn send" id="send">Seal it and send the owl</button>
+</section>
+
+<p class="err" id="err" aria-live="polite"></p>
+<div class="nav" id="nav"><button type="button" class="btn back" id="back">Back</button><button type="button" class="btn next" id="next">Next</button></div>
+<svg class="seal" id="seal" viewBox="0 0 100 100" aria-hidden="true"></svg>
+</form>
+
+<section class="sent parch" id="sent" aria-labelledby="hs" hidden>
+<h2 id="hs" tabindex="-1">Your owl is on its way</h2>
+<p id="sent-p">Your letter is with <span id="sent-host">the host</span>. Once they let you in, your page shows it.</p>
+<p><b>This is your private link.</b> Keep it somewhere safe: it's how you come back to see your giftee after the draw. Anyone with it can see your page.</p>
+<div class="linkbox"><input type="text" id="mylink" readonly aria-label="Your private link"><button type="button" class="btn next sm" id="copy">Copy</button></div>
+<p class="btns" style="margin-top:16px"><a class="btn back" id="open-me" href="#">Open my page</a></p>
+</section>
+
+<p class="note">Made with The Owlery. Your answers are deleted 30 days after the party.</p>
+<p class="sig">Created by Albus2993, 2026</p>
+</main>
+</body>
+</html>

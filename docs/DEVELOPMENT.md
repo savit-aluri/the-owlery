@@ -1,0 +1,143 @@
+# Development
+
+## Setup
+
+Python 3.9 or newer locally (Lambda runs 3.13; the code stays 3.9-compatible so the Mac's own Python works).
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r backend/requirements-dev.txt
+```
+
+## Run it
+
+```bash
+.venv/bin/python dev/serve.py --demo
+```
+
+- http://localhost:8787, invite code `local-test`.
+- The API runs in-process against [moto](https://github.com/getmoto/moto) (a fake DynamoDB and KMS in memory). Data is gone when you stop it.
+- AI gift ideas are placeholders (`AI_FAKE`), so no key and no cost.
+- The server sends the same Content Security Policy as production, so an inline script fails here too.
+- `--demo` hosts a sample party (five waiting guests, two of them bringing a +1, and a collaborator, Priya) and prints the host link, Priya's link and every guest's link. The links change on every restart.
+
+## Test
+
+```bash
+.venv/bin/python -m pytest backend/tests -q
+```
+
+64 tests, about 15 seconds.
+
+- `test_draw_plan.py`: the draw on its own. Valid loops, blocked pairs, impossible groups, rough uniformity.
+- `test_api.py`: whole flows through the real handler against moto. Hosting, invite codes, idempotent retries, name clashes, a full party with +1s and blocks, the draw, removal after the draw, AI limits and consent, the hidden candle, editing, the sweeper, the origin check.
+- `test_features.py`: +1s (relations, never drawn, removing one keeps the pairs, host AI ideas and consent, no names in the AI brief); the host's pairs view (matches every guest's giftee, needs a draw); collaborators (every host-only route answers `403 host_only`, adding is idempotent and capped at 5, removing revokes the link, a collaborator link isn't a guest link); the sock game (who counts, each step counts once, a stale tab can't double count, the order rules, redraw and splice resets, the elves going free, the golden sock).
+- `test_party_rules.py`: "Somewhere else" typed; the 25-guest cap (+1s don't count, every way out frees a place, after the draw too); the guest list (only listed names, straight in, spelled as the host wrote it, taken names drop off, pruning, empty means open, a list edit racing a letter, host only, no repeats, no more names than places); the draw time (between close and the party, the elves draw once at it, a failed try is reported and not repeated, a draw by hand isn't redone); new links (old stops working, retries are fine, host only); writes that lose a race for an item (sent again after a short pause, `503 busy` if it never clears, a real condition failure never retried).
+
+Lint the template with `.venv/bin/pip install cfn-lint && .venv/bin/cfn-lint template.yaml`.
+
+## Layout
+
+```
+backend/app/
+  handler.py    Lambda entry points and the router
+  services.py   hosting, joining, the guest page, the host page, the sweeper
+  draw.py       planning the loop, sealing, committing, splicing
+  ideas.py      Claude gift ideas: brief, call, cache, limits
+  schema.py     the questions, and validation of everything clients send
+  db.py         DynamoDB wrapper and the key layout
+  seal.py       KMS sealing of pairs
+  limits.py     rate limits and the monthly AI cap
+  config.py     settings from environment variables
+backend/tests/  pytest + moto
+web/            the pages (plain HTML, CSS and ES modules; no build step)
+  index.html    host a party          join.html   send a letter
+  me.html       a guest's page        host.html   the host's page
+  assets/       theme.css, common.js (sky, owl, API, links), letter.js (the questions), one script per page
+  robots.txt, sitemap.xml, assets/og.jpg, assets/icon.svg   search and link previews (__SITE__ is filled in at deploy)
+dev/serve.py    local server
+dev/art/og.svg  source of the link-preview image
+loadtest/run.py load test against the live site
+scripts/        deploy.sh, invite.sh, set-ai-key.sh
+docs/           SPEC.md (what), DESIGN.md (how), API.md, this file
+template.yaml   the AWS stack (SAM)
+mockups/        the first clickable prototype
+```
+
+## Conventions
+
+- Every client value goes through `schema.py`. New fields need a validator and a test.
+- Multi-item writes are transactions; anything that can race has a condition. Add the race to the table in DESIGN.md.
+- Errors are `ApiError(status, code, message)`: a stable code for the pages, a message a guest can read.
+- No inline scripts or `on*=` attributes (the CSP blocks them). Escape user text with `esc()` before it goes into HTML.
+- Never log bodies, tokens or answers.
+
+## The two-day plan
+
+| When | What | Status |
+|---|---|---|
+| **Day 1**, Thu 3 Dec | Backend, the four pages, the hidden candle, tests, local server, AWS template, docs | Done |
+| **Day 2**, Fri 4 Dec | +1s out of the draw, collaborators, the host's pairs view, the sock game, search metadata. Deployed to `us-east-1`; load test run (below). Still to do: the smoke test, the Claude key, two phones, GitHub | Mostly done |
+| Sat 5 Dec | Host the real party from the front page, share the guest link | |
+| Wed 9 Dec, 11:59 pm | Sign-ups close by themselves | |
+| Thu 10 Dec | Let in anyone still waiting, block any pairs, press Draw | |
+| Thu 24 Dec | Gift night | |
+| 30 days later | The sweeper deletes the party | |
+
+### Smoke test on real AWS (about 20 minutes)
+
+1. `scripts/invite.sh 2`, then host a test party on the site with the code. Turn on +1s.
+2. Open the guest link in a private window and send a letter with a +1, picking "Somewhere else" and typing where. Send another from your phone, and a third.
+2a. Add a guest list with those three names and one more. Open the guest link again: only the fourth name is offered. Send a letter as them: they're in straight away. Take a name off and check it can't be used.
+2b. Write an invitation message and press "Share the invitation" on your phone: the date, place, budget and message go with the link.
+3. On the host page, add a collaborator. Open their link in another private window: they see the guest list and socks, and can let people in, but there's no draw, no blocks, no pairs, no +1 list.
+4. As host: let everyone in, block a pair, cast *Donum Arcanum!*. The +1 isn't drawn and appears in "Your +1 shopping list".
+5. Open each guest's link: one giftee each, nobody has themselves, the blocked pair isn't matched. Break the seal, tick Found and Wrapped: the socks go up by one each, and the host's sock line agrees.
+6. "Show who has whom" on the host page matches step 5.
+7. Ask the elves for ideas once, as a guest and for the +1 (needs the Claude key). Light the unlit candle.
+8. CloudTrail → Event history, filter on `Decrypt`: the pairs view shows up as one call per pair.
+9. Remove a guest and the collaborator; check both links stop working. Press "New link" for another guest: the old link stops working, the new one opens their page.
+9a. Set the draw time a few minutes after closing sign-ups on a test party with 3 guests in: within 15 minutes of it, the elves have drawn.
+10. Paste the site's address into a chat app: the preview card shows. `/robots.txt` and `/sitemap.xml` load.
+11. Leave the test party: the sweeper deletes it 30 days after its party date.
+
+## Load test
+
+```bash
+eval "$(aws configure export-credentials --format env)"
+.venv/bin/python loadtest/run.py
+```
+
+The first line hands the CLI's `aws login` session to Python for this terminal (the alternative is `pip install "botocore[crt]"`). The script reads the stack's outputs, writes a throwaway party of 25 guests (the cap) straight into the table through the app's own code (the live site allows only 20 letters per address an hour), then drives everything else through the live site:
+
+| Scenario | What | Passes if |
+|---|---|---|
+| cap | with 24 guests in, 6 letters for the last place at the same moment (straight against the table) | exactly one gets in, five are told it's full |
+| setup | let the 25 guests in, draw | all 25 drawn, no +1s |
+| rush | all 25 open their page at the same instant, then break their seal | all 200; each has one giftee, nobody twice, matches the host's pairs |
+| tabs | one guest ticks Found from 10 tabs at once | counted once; the party line is exact |
+| steady | 10 requests/s for 60 s, pages and API mixed | no errors; API p95 under 1 s |
+| spike | 40 requests/s at one route for 10 s | only 200 and 429 (API Gateway's 20/s limit), never 5xx |
+
+It deletes the party at the end (`--cleanup` finishes a crashed run). Options: `--guests`, `--rps`, `--seconds`, `--spike-rps`, `--skip-spike`. It costs a few cents.
+
+### Results, Fri 4 Dec 2026 (us-east-1, from a laptop on the US west coast)
+
+The account allows 10 Lambdas at once (new accounts start at 10, not 1,000); an increase to 1,000 was requested the same day (Service Quotas → AWS Lambda → Concurrent executions; AWS opened a support case for it). All three runs below are at the limit of 10.
+
+| | Run 1: pages didn't retry | Run 2: pages retry API Gateway's 503/429 | Run 3: the-owlery-gift.com, the 25-guest cap |
+|---|---|---|---|
+| **cap**, 6 letters for the last place at once | (not yet built) | (not yet built) | 1 in, 5 told it's full (after the fix below) |
+| **rush**, every guest's page at the same instant, then every seal (30 guests; 25 in run 3) | **16 of 60 got 503** | 60 of 60 OK; 27 needed a retry; slowest page 3.3 s | 50 of 50 OK; 19 needed a retry; slowest page 3.1 s |
+| steady, 10/s for 60 s | 600 of 600 OK, API p95 240 to 365 ms | 600 of 600 OK, API p95 235 to 345 ms | 600 of 600 OK, API p95 228 to 351 ms |
+| pages (CloudFront) | p50 17 ms | p50 17 ms | p50 17 to 22 ms |
+| tabs, Found from 10 tabs | counted once | counted once | counted once |
+| spike, 40/s for 10 s | 82 got 429, no 5xx | 96 turned away at first; 8 still 429 after 3 retries; no 5xx | 95 turned away at first; 13 still 429 after 3 retries; no 5xx |
+| draw (30, or 25 in run 3) / host's pairs view | 690 ms / 540 ms | 610 ms / 660 ms | 600 ms / 553 ms |
+| checks passed | 7 of 11 | 11 of 11 | 13 of 13 |
+
+Run 1's other failed checks followed from the 503s: everything that got through was correct (75 socks = 60 + 14 seals + 1 found).
+
+Run 3's first try found a real bug. When the 6 letters for the last place arrived together, DynamoDB cancelled the ones that collided on the party's record with `TransactionConflict`, not a failed condition. The app didn't expect that, so those guests would have seen "Something went wrong" (a 500) instead of "This party is full". Writes that only lose a race are now sent again after a short random pause (see DESIGN.md, concurrency), with 3 new tests; the rerun above passed.
+
+Once the quota increase is approved, run it again: the rush should need few or no retries. Check with `aws service-quotas get-service-quota --service-code lambda --quota-code L-B99A9384 --region us-east-1`.

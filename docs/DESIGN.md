@@ -1,0 +1,165 @@
+# Design
+
+What the site does, and who can do what, is in [SPEC.md](SPEC.md). This is how it works.
+
+## Goals
+
+1. Anyone with the link can ask to join and the host (or a collaborator) decides who's in, or the host writes a guest list and only those names can join, straight in.
+2. No wishlists: Santas infer a gift from indirect answers, optionally helped by Claude.
+3. The draw is random. Only the host can see who has whom, and only when they ask; collaborators and guests never.
+4. +1s come along but aren't drawn; the host gets them a gift. Hosts can keep any pair of guests apart.
+5. A sock game that rewards finishing each step, counted exactly once.
+6. Reusable: any number of hosts. Built for 4 or 5 parties of about 15 people, fine at a hundred.
+7. Cheapest reasonable hosting, nothing to patch, data deleted after the party.
+
+Out of scope: accounts and passwords, email, payments, a mobile app.
+
+## Architecture
+
+```
+browser ──► CloudFront ──┬──► S3 (private, via OAC)      the pages, robots.txt, sitemap.xml, preview image
+                         └──► /api/* ──► HTTP API ──► Lambda (Python 3.13, arm64)
+                                                        ├── DynamoDB (one table)
+                                                        ├── KMS (seals the draw)
+                                                        ├── SSM (Anthropic key)
+                                                        └── Claude API (gift ideas)
+EventBridge, every 15 min ──► Lambda "sweep": closes sign-ups at the deadline,
+                                              deletes parties 30 days after gift night
+```
+
+One origin for pages and API, so no CORS. CloudFront adds a secret `X-Origin-Verify` header (the stack's UUID); the Lambda refuses requests without it, so the raw API Gateway address is useless on its own. Everything is in `template.yaml` (AWS SAM). `scripts/deploy.sh` fills the site's address into the pages' search and preview tags (`__SITE__`) before uploading them.
+
+## Who is who: private links, not accounts
+
+| Who | Link | Role on the token |
+|---|---|---|
+| Host | An invite code (`scripts/invite.sh`) creates a party and a **host link** | `host` |
+| Collaborator | The host makes a **collaborator link** on the host page | `collab` |
+| Guest | The public **guest link** lets them send a letter, which creates their **private link** | `guest` |
+
+A private link is 32 random bytes made in the browser. The server stores only its SHA-256, so the database can't be turned back into links. The link lives after `#`, which browsers never send to a server or put in a `Referer`; pages send it in an `X-Santa-Link` header. Removing a guest or a collaborator revokes their link.
+
+Host and collaborator open the same page. `GET /api/host` returns `role` and leaves out what a collaborator can't use (blocked pairs, prize, finders, +1 likes, collaborators); every host-only route answers a collaborator with `403 host_only`. The page hides the sections the API didn't send.
+
+## Data model
+
+One DynamoDB table, on-demand, `pk`/`sk` strings:
+
+| pk | sk | What |
+|---|---|---|
+| `EVENT#<eid>` | `META` | details (including `drawAt`), status, `rosterVersion`, `drawId`, blocked pairs, the guest list (`listOnly`, `guestList`, `guestKeys`, `listVersion`), the elves' draw (`autoDrawTried`, `autoDrawError`), counters (`personCount`, `guestCount`, `secretCount`, `collabCount`) |
+| `EVENT#<eid>` | `PERSON#<pid>` | a guest (answers, how they know the host and `howElse`, consent, status, `tokenHash`, `prog`, `progRev`) or a +1 (`kind: family`, name, relation, likes, `bringerId`) |
+| `EVENT#<eid>` | `NAME#<name>` | keeps guest names unique in a party |
+| `EVENT#<eid>` | `DRAW#<drawId>#GIVER#<pid>` | who that guest gives to, sealed with KMS |
+| `EVENT#<eid>` | `IDEAS#<pid>` | cached AI ideas and asks used, for a Santa or (host) for a +1 |
+| `EVENT#<eid>` | `SECRET#<pid>` | found the unlit candle, with a rank |
+| `EVENT#<eid>` | `COLLAB#<cid>` | a collaborator: name, token hash |
+| `SLUG#<slug>` | `SLUG` | guest link → party |
+| `TOKEN#<sha256>` | `TOKEN` | private link → role, party, person or collaborator |
+| `INVITE#<sha256>` | `INVITE` | invite code, uses left |
+| `USAGE#<yyyymm>` | `GLOBAL` | AI calls this month |
+| `RL#<key>` | `<window>` | rate-limit counters |
+
+GSI1 (`gsi1pk = "DUE"`, `gsi1sk = "<when>#<eid>"`) lists parties by their next deadline, so the sweeper reads only what's due. The next deadline (`next_due`) is sign-ups closing while open, then the draw time if there is one and the elves haven't tried yet, then deletion. After handling a party, the sweeper re-points it at its next deadline, so a party drawn by hand early simply moves on to its deletion date. Every item also carries a `ttl` 400 days out as a backstop.
+
+Party states: `OPEN` → `LOCKED` (sign-ups closed) → `DRAWN`. Close and reopen move between the first two; redraw stays in `DRAWN`.
+
+## The draw
+
+1. Lock the party (`OPEN` → `LOCKED`) so nobody new can join.
+2. Take every **guest** who is `APPROVED`. +1s are never drawn.
+3. Plan **one loop**: A → B → C → … → A. Nobody draws themselves and no blocked pair sits next to each other. Random shuffles first (uniform over valid loops); a randomised backtracking search covers tightly constrained groups. Impossible groups (fewer than 3, too many blocks) get a clear error.
+4. Seal each pair with KMS, using the party, draw and giver as encryption context, and write them under a new `drawId`. They're invisible until step 5.
+5. **Commit**: one conditional update sets `status = DRAWN, drawId = <new>` only if the party is still `LOCKED` and `rosterVersion` hasn't moved. If someone was let in or blocked meanwhile, the draw fails cleanly and the host tries again. Leftover staged pairs are harmless and expire.
+
+A loop makes dropping out easy: if a guest leaves after the draw, their Santa takes over their giftee and nobody else changes ("splice"). In the same transaction, that Santa's after-draw socks reset (their giftee changed). If the splice would pair a blocked pair or leave fewer than 3, the draw is undone and the host draws again. Removing a +1 touches no pairs.
+
+### The elves' draw time
+
+Every 15 minutes the sweeper closes sign-ups that are past their deadline and, for a closed party past its `drawAt`, draws. It first sets `autoDrawTried` with a condition (still `LOCKED`, same `drawAt`, not tried), so two sweeper runs can't both draw and a draw that can't work isn't retried every 15 minutes; then it runs the normal draw. A failure's message is kept in `autoDrawError` for the host page. Moving `drawAt` clears both, for a fresh try. A host who drew by hand first is left alone (the party is `DRAWN`, not `LOCKED`).
+
+### Who can see the pairs
+
+The table holds pairs only sealed. Each guest's page unseals only that guest's own pair. The host page never unseals anything until the host presses "Show who has whom", which calls `GET /api/host/pairs` (host token only). That unseals every pair, and each unseal is a KMS `Decrypt` call recorded in CloudTrail. Collaborators get `403`, guests `401`.
+
+Anyone with full access to the AWS account could also call KMS directly; CloudTrail records that too. Guests are told on the sign-up page that the host can see who has whom.
+
+## The sock game
+
+Socks are **worked out, never counted up**. A guest's 5 steps come from what's stored:
+
+| Step | From |
+|---|---|
+| letter | the guest exists |
+| answers | `schema.profile_complete(profile)` |
+| seal, found, wrapped | `PERSON.prog = {draw, seal, gift}`, but only if `prog.draw` is the party's current `drawId` |
+
+The party's line sums the steps over guests who are `APPROVED`. Because nothing is incremented, a retry, a double tap or a second tab can't add a sock twice, and removing someone takes their socks with them.
+
+Ticks go through `POST /api/me/progress` with a step and a target state (`done: true/false`), not a delta, so repeating a request is a no-op. `advance()` allows one change at a time, in order (seal → found → wrapped; untick in reverse). The write is a compare-and-set on `progRev`; if another tab got there first, it re-reads and tries again (up to 3 times), usually finding there's nothing left to do.
+
+Resets need no mass update: a redraw or undo changes `drawId`, which makes every old `prog` stale. A splice removes the affected Santa's `prog` and bumps `progRev` in the same transaction.
+
+## Correctness under concurrency and retries
+
+| Risk | Defence |
+|---|---|
+| Double-click or retry on "send letter", "host party", "add collaborator" | The browser makes the link once per attempt; its hash is the idempotency key. A replay returns the first result. |
+| Two people take the same name at once | `NAME#` item with `attribute_not_exists`, in the same transaction as the person. |
+| Joining as the party fills or closes | `personCount` and `status` checked in the same transaction. |
+| Host edits from two tabs | `detailsVersion` / `blocksVersion` / `profileVersion` compare-and-set; the loser gets "reload and try again". |
+| Roster changes during a draw | `rosterVersion` checked at commit. |
+| Two AI asks at once | A 60-second lease per Santa (or +1), plus `used < 3`, in one conditional update. |
+| Two candle finders in the same second | An atomic counter hands out ranks. |
+| A tick from a stale tab | Target-state requests, `progRev` compare-and-set, re-read and retry. Tested with a forced stale read. |
+| A tick racing a redraw | The tick records the `drawId` it saw; if that's no longer current, it simply doesn't count. |
+| A sixth collaborator, or two adds at once | `collabCount < 5` checked in the same transaction as the new token. |
+| Several letters for the last of the 25 places | `guestCount < 25` checked in the same transaction as the new guest; every way out (turned away, removed, spliced, undone) gives the place back in its own transaction. The load test races 6 letters for the last place on the live table. |
+| Two writes to the same item at the same instant | DynamoDB cancels a transaction that collides with another one on an item (`TransactionConflict`, or `TransactionConflictException` for a single write) without applying any of it. Every write goes through `Db._write`, which sends such a write again after a short random pause (25, 50, 100, 200, 400 ms, each times 0.5 to 1.5). Conditions are checked afresh, so the losers get their real answer ("full", "name taken"). A write whose condition really failed is never retried. If the item stays busy for about a second: `503 busy`, nothing saved. Found by the load test's last-place race. |
+| A list edit while a letter is on its way | The letter's transaction also checks `listOnly` and `contains(guestKeys, name)`, so a name taken off a moment earlier can't get in (`list_changed`). Taken names are already unique via `NAME#`. |
+| A guest list letter during a draw | It's let in at once, so it bumps `rosterVersion` like a host approval; a draw committing at that moment fails cleanly and is retried. |
+| "New link" pressed twice, or retried | The new token is put with `attribute_not_exists`; the person's `tokenHash` swap is conditional on the old one; a retry with the same hash is a no-op. |
+| Two sweeper runs at the draw time | `autoDrawTried` is set with a condition before drawing: only one run draws. |
+| Removing a collaborator twice at once | The delete is conditional; the loser's transaction cancels and is ignored. |
+| Sweeper crashes half-way through deleting | `META` is deleted last, so the next run finishes the job. |
+
+All reads that decide something are strongly consistent. Multi-item changes are DynamoDB transactions.
+
+## Validation and limits
+
+Everything from a client is checked in `backend/app/schema.py`: known fields only, NFKC-normalised text with control and bidi characters stripped, length caps, choices from fixed lists, times with a time zone, budget 1 to 10,000. Bodies over 16 KB are refused. Limits are in [SPEC.md](SPEC.md#limits); API Gateway also throttles at 20 requests/s, burst 50.
+
+## Security notes
+
+- Pages: strict Content Security Policy (scripts only from the site, no inline script), HSTS, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`. All user text is escaped before it touches the page. Guest and host pages carry `noindex`.
+- Lambda role: this table, this KMS key, this one SSM parameter. Nothing else.
+- The Anthropic key never leaves SSM except into Lambda memory. Answers sent to Claude carry no names and are marked as data, not instructions, and only for guests who opted in.
+- Logs record method, route shape and error code. Never bodies, tokens or answers.
+- S3 is private; only this CloudFront distribution can read it.
+
+## Failure handling
+
+- AWS busy: when API Gateway turns a request away itself (503: no Lambda free; 429: over 20/s), our code never ran, so the pages try again up to 3 times over about 3 s, with jitter. They tell the two apart by the body: API Gateway's has only a `message`, ours always has an `error` code, and ours are never retried. The load test (DEVELOPMENT.md) measured it: with the account's 10-Lambda limit, 30 pages opened at once went from 16 failures to none.
+- Claude down, slow (25 s timeout) or rate-limited: a friendly message, the ask is given back, and nothing is cached.
+- Claude refuses: refusal fallbacks are on (`server-side-fallback-2026-07-01`, `fallbacks: "default"`); if the whole chain refuses, a friendly message.
+- A tick that fails leaves the checkbox as the server has it; the page shows the server's answer, never its own guess.
+- Unknown errors: a 500 with a generic message; details only in CloudWatch (kept 14 days).
+- Data loss: point-in-time recovery on the table, deletion protection on, and the table and key are kept if the stack is deleted.
+
+## Costs
+
+About $1/month for the KMS key; everything else sits inside AWS free tiers at this size. Claude is pay-per-ask: about $0.01 to $0.03 an ask on Opus 5.5, much less on Haiku 5.5. Details in the README.
+
+## Alternatives considered
+
+| Instead of | Why not |
+|---|---|
+| Cognito logins | Friends won't make accounts for a Secret Santa; private links are simpler and safe enough here. |
+| Email (SES) | Needs domain verification and sandbox approval; links shared in group chats work fine. |
+| WAF | $5+/month; rate limits in DynamoDB and API throttling cover this size. |
+| A server (EC2, Lightsail) or PythonAnywhere | Something to patch and pay for all year. |
+| Storing pairs in plain text | Anyone reading the table could see them, collaborators' access couldn't be enforced, and nothing would record a look. |
+| Counting socks with `ADD socks 1` | A retry or a second tab would count twice, and removals would need matching subtractions. Deriving them from stored state can't drift. |
+| Drawing +1s too | Asked against: a +1 is a guest's partner or parent along for the evening, not a player. |
+| One-time invite links per guest | Stronger (only the person with the link could join as that name), but the host would have to send every guest their own link. The guest list with one shared link was judged enough, because the host can prune impostors. |
+| Logins (Cognito, email codes) | Every guest would make an account and verify an email; the site would need to send mail. A 256-bit private link is as strong as a long password; the host's "New link" covers lost links. |

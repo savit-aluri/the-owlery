@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1d1538">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<title>Your page · The Owlery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/theme.css">
+<script type="module" src="assets/me.js"></script>
+</head>
+<body>
+<main class="wrap stack">
+<header class="hd">
+<p class="kicker" id="kicker">Your page</p>
+<h1 id="title">The Owlery</h1>
+<ul class="facts" id="facts"></ul>
+</header>
+
+<section class="parch card" id="notice" hidden><h2 id="notice-h"></h2><p id="notice-p"></p></section>
+
+<div class="stack" id="app" hidden>
+<section class="parch card" id="status" style="--i:0" aria-live="polite"></section>
+<section class="parch card" id="giving" style="--i:1" hidden></section>
+<section class="parch card" id="socks" style="--i:2" aria-labelledby="socks-h"></section>
+
+<form class="parch card" id="edit" style="--i:3" novalidate autocomplete="off" aria-labelledby="edit-h">
+<h2 id="edit-h">Your Pensieve</h2>
+<p class="lede">Change your answers any time. Your Secret Santa always sees the latest.</p>
+<details id="edit-open"><summary class="btn back sm">Edit my answers</summary>
+<div style="margin-top:20px">
+<fieldset class="f"><legend class="lab">This or that?</legend><div class="pairs" id="pairs"></div></fieldset>
+<fieldset class="f"><legend class="lab">Where do you sit?</legend><div id="sliders"></div></fieldset>
+<fieldset class="f"><legend class="lab">Which shop could you lose a whole afternoon in?</legend><div class="shops" id="shops"></div></fieldset>
+<div id="prompts"></div>
+<fieldset class="f"><legend class="lab">Owl's warnings: please avoid</legend><div class="chips" id="nos"></div></fieldset>
+<div class="f"><label class="lab" for="noelse">Anything else to avoid?</label><input type="text" id="noelse" maxlength="120" placeholder="Nothing with cats on it. I have enough."></div>
+<div id="family"></div>
+<label class="agree"><input type="checkbox" id="ai"><span>Let an AI (Claude) read my Pensieve and suggest gift ideas to my Santa.</span></label>
+<p class="err" id="edit-err" aria-live="polite"></p>
+<button type="submit" class="btn next">Save my answers</button>
+</div>
+</details>
+</form>
+</div>
+
+<p class="note"><a href="index.html">The Owlery</a>. This page's address is your private key: don't share it. Your answers are deleted 30 days after the party.</p>
+<p class="sig">Created by Albus2993, 2026</p>
+</main>
+</body>
+</html>
