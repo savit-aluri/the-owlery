@@ -54,6 +54,9 @@ function render() {
   renderDraw();
   renderProgress();
   renderPeople();
+  $('details-help').hidden = host;
+  $('details-help').textContent = `As a co-host you can change the notes and dates. The rest is up to ${ev.hostName}.`;
+  if (!$('details').dataset.dirty) fillDetails();
   if (!host) return;
   renderList();
   renderPairs();
@@ -61,7 +64,6 @@ function render() {
   renderBlocks();
   renderCollabs();
   renderFinders();
-  if (!$('details').dataset.dirty) fillDetails();
 }
 
 // ---------- guest link ----------
@@ -445,13 +447,17 @@ $('details').addEventListener('submit', async e => {
   e.preventDefault();
   const err = $('details-err');
   try {
-    view = await call('PUT', '/host/event', {version: view.event.detailsVersion, event: {
-      hostName: $('hostName').value.trim(), title: $('d-title').value.trim(), where: $('where').value.trim(),
+    // A co-host sends only what they may change (the notes and dates); the party keeps the host's time zone.
+    const event = {
       partyAt: toUtc($('partyAt').value), closeAt: toUtc($('closeAt').value),
-      drawAt: $('drawAt').value ? toUtc($('drawAt').value) : '', tz: browserZone(),
-      budget: Number($('budget').value), currency: $('currency').value, notes: $('notes').value.trim(),
+      drawAt: $('drawAt').value ? toUtc($('drawAt').value) : '', notes: $('notes').value.trim(),
+    };
+    if (isHost()) Object.assign(event, {
+      hostName: $('hostName').value.trim(), title: $('d-title').value.trim(), where: $('where').value.trim(),
+      tz: browserZone(), budget: Number($('budget').value), currency: $('currency').value,
       allowFamily: $('allowFamily').checked, prize: $('prize').value.trim(),
-    }});
+    });
+    view = await call('PUT', '/host/event', {version: view.event.detailsVersion, event});
     delete $('details').dataset.dirty;
     err.textContent = '';
     render();

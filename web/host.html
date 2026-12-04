@@ -25,7 +25,8 @@
 
 <section class="parch card" id="notice" hidden><h2 id="notice-h"></h2><p id="notice-p"></p></section>
 
-<div class="stack" id="app" hidden>
+<div class="cols" id="app" hidden>
+<div class="stack">
 <section class="parch card" style="--i:0" aria-labelledby="share-h">
 <h2 id="share-h">Invite your friends</h2>
 <p id="sharehelp">Share this with your friends. It only lets people send a letter; you decide who's in.</p>
@@ -71,6 +72,8 @@
 <p class="err" id="people-err" aria-live="polite"></p>
 </section>
 
+</div>
+<div class="stack">
 <section class="parch card host-only" id="pairs-card" style="--i:4" aria-labelledby="pairs-h">
 <h2 id="pairs-h">Who has whom</h2>
 <p class="muted small">Only you can see this, and only when you ask. Collaborators never see it.</p>
@@ -99,32 +102,33 @@
 
 <section class="parch card host-only" id="collab-card" style="--i:7" aria-labelledby="collab-h">
 <h2 id="collab-h">Collaborators</h2>
-<p class="muted small">A collaborator gets their own link to this page. They can let guests in or turn them away, and see the guest list and the socks. They can't draw, remove anyone, keep pairs apart, change the details, or see who has whom, the +1 list or the prize.</p>
+<p class="muted small">A collaborator gets their own link to this page. They can let guests in or turn them away, see the guest list and the socks, and change the notes and dates. They can't draw, remove anyone, keep pairs apart, change the name, place, budget or +1s, or see who has whom, the +1 list or the prize.</p>
 <ul class="blocks" id="collabs"></ul>
 <form class="blockform" id="collabform"><input type="text" id="collabname" maxlength="40" placeholder="Their name" aria-label="Collaborator's name"><button type="submit" class="btn next sm">Make a link</button></form>
 <div id="collablink"></div>
 <p class="err" id="collab-err" aria-live="polite"></p>
 </section>
 
-<form class="parch card host-only" style="--i:8" id="details" novalidate autocomplete="off" aria-labelledby="details-h">
+<form class="parch card" style="--i:8" id="details" novalidate autocomplete="off" aria-labelledby="details-h">
 <h2 id="details-h">Party details</h2>
-<div class="grid2">
+<p class="muted small" id="details-help" hidden></p>
+<div class="grid2 host-only">
 <div class="f"><label class="lab" for="hostName">Your name</label><input type="text" id="hostName" maxlength="40"></div>
 <div class="f"><label class="lab" for="d-title">Party name</label><input type="text" id="d-title" maxlength="60"></div>
 </div>
-<div class="f"><label class="lab" for="where">Where</label><input type="text" id="where" maxlength="120" placeholder="My place: 12 Holly Lane, flat 3"></div>
+<div class="f host-only"><label class="lab" for="where">Where</label><input type="text" id="where" maxlength="120" placeholder="My place: 12 Holly Lane, flat 3"></div>
 <div class="grid2">
 <div class="f"><label class="lab" for="partyAt">When</label><input type="datetime-local" id="partyAt"><span class="hint">Christmas Eve evening works well.</span></div>
 <div class="f"><label class="lab" for="closeAt">Sign-ups close</label><input type="datetime-local" id="closeAt"></div>
 </div>
 <div class="f"><label class="lab" for="drawAt">The elves draw</label><input type="datetime-local" id="drawAt"><span class="hint">The elves draw by themselves at this time, after sign-ups close. Leave it empty to draw by hand.</span></div>
-<div class="grid2">
+<div class="grid2 host-only">
 <div class="f"><label class="lab" for="budget">Gift budget, up to</label><input type="number" id="budget" min="1" max="10000" step="1"></div>
 <div class="f"><label class="lab" for="currency">Currency</label><select id="currency"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option><option>CAD</option><option>AUD</option></select></div>
 </div>
 <div class="f"><label class="lab" for="notes">Notes for guests</label><textarea id="notes" maxlength="300" placeholder="Dress code: ugly jumpers. Bring a snack to share."></textarea></div>
-<div class="f"><label class="check"><input type="checkbox" id="allowFamily"><span>Guests can bring a +1</span></label></div>
-<div class="f"><label class="lab" for="prize">Secret prize</label><input type="text" id="prize" maxlength="120" placeholder="A box of fancy chocolates"><span class="hint">For guests who find the thing on their page that isn't quite like the rest. Keep the hiding place to yourself.</span></div>
+<div class="f host-only"><label class="check"><input type="checkbox" id="allowFamily"><span>Guests can bring a +1</span></label></div>
+<div class="f host-only"><label class="lab" for="prize">Secret prize</label><input type="text" id="prize" maxlength="120" placeholder="A box of fancy chocolates"><span class="hint">For guests who find the thing on their page that isn't quite like the rest. Keep the hiding place to yourself.</span></div>
 <p class="err" id="details-err" aria-live="polite"></p>
 <button type="submit" class="btn next">Save details</button>
 </form>
@@ -134,6 +138,7 @@
 <p class="muted small">Each guest's page hides one candle that isn't lit. Light it, and it reveals your prize.</p>
 <ol class="mine" id="finders"></ol>
 </section>
+</div>
 </div>
 
 <p class="note"><a href="index.html">The Owlery</a>. Party data is deleted 30 days after gift night.</p>

@@ -27,11 +27,11 @@ python3 -m venv .venv
 .venv/bin/python -m pytest backend/tests -q
 ```
 
-64 tests, about 15 seconds.
+65 tests, about 15 seconds.
 
 - `test_draw_plan.py`: the draw on its own. Valid loops, blocked pairs, impossible groups, rough uniformity.
 - `test_api.py`: whole flows through the real handler against moto. Hosting, invite codes, idempotent retries, name clashes, a full party with +1s and blocks, the draw, removal after the draw, AI limits and consent, the hidden candle, editing, the sweeper, the origin check.
-- `test_features.py`: +1s (relations, never drawn, removing one keeps the pairs, host AI ideas and consent, no names in the AI brief); the host's pairs view (matches every guest's giftee, needs a draw); collaborators (every host-only route answers `403 host_only`, adding is idempotent and capped at 5, removing revokes the link, a collaborator link isn't a guest link); the sock game (who counts, each step counts once, a stale tab can't double count, the order rules, redraw and splice resets, the elves going free, the golden sock).
+- `test_features.py`: +1s (relations, never drawn, removing one keeps the pairs, host AI ideas and consent, no names in the AI brief); the host's pairs view (matches every guest's giftee, needs a draw); collaborators (every host-only route answers `403 host_only`, they can change the notes and dates but nothing else in the details, adding is idempotent and capped at 5, removing revokes the link, a collaborator link isn't a guest link); the sock game (who counts, each step counts once, a stale tab can't double count, the order rules, redraw and splice resets, the elves going free, the golden sock).
 - `test_party_rules.py`: "Somewhere else" typed; the 25-guest cap (+1s don't count, every way out frees a place, after the draw too); the guest list (only listed names, straight in, spelled as the host wrote it, taken names drop off, pruning, empty means open, a list edit racing a letter, host only, no repeats, no more names than places); the draw time (between close and the party, the elves draw once at it, a failed try is reported and not repeated, a draw by hand isn't redone); new links (old stops working, retries are fine, host only); writes that lose a race for an item (sent again after a short pause, `503 busy` if it never clears, a real condition failure never retried).
 
 Lint the template with `.venv/bin/pip install cfn-lint && .venv/bin/cfn-lint template.yaml`.
@@ -90,7 +90,7 @@ mockups/        the first clickable prototype
 2. Open the guest link in a private window and send a letter with a +1, picking "Somewhere else" and typing where. Send another from your phone, and a third.
 2a. Add a guest list with those three names and one more. Open the guest link again: only the fourth name is offered. Send a letter as them: they're in straight away. Take a name off and check it can't be used.
 2b. Write an invitation message and press "Share the invitation" on your phone: the date, place, budget and message go with the link.
-3. On the host page, add a collaborator. Open their link in another private window: they see the guest list and socks, and can let people in, but there's no draw, no blocks, no pairs, no +1 list.
+3. On the host page, add a collaborator. Open their link in another private window: they see the guest list and socks, can let people in, and can change the notes and dates (and nothing else in Party details), but there's no draw, no blocks, no pairs, no +1 list.
 4. As host: let everyone in, block a pair, cast *Donum Arcanum!*. The +1 isn't drawn and appears in "Your +1 shopping list".
 5. Open each guest's link: one giftee each, nobody has themselves, the blocked pair isn't matched. Break the seal, tick Found and Wrapped: the socks go up by one each, and the host's sock line agrees.
 6. "Show who has whom" on the host page matches step 5.

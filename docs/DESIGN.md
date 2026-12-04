@@ -39,7 +39,7 @@ One origin for pages and API, so no CORS. CloudFront adds a secret `X-Origin-Ver
 
 A private link is 32 random bytes made in the browser. The server stores only its SHA-256, so the database can't be turned back into links. The link lives after `#`, which browsers never send to a server or put in a `Referer`; pages send it in an `X-Santa-Link` header. Removing a guest or a collaborator revokes their link.
 
-Host and collaborator open the same page. `GET /api/host` returns `role` and leaves out what a collaborator can't use (blocked pairs, prize, finders, +1 likes, collaborators); every host-only route answers a collaborator with `403 host_only`. The page hides the sections the API didn't send.
+Host and collaborator open the same page. `GET /api/host` returns `role` and leaves out what a collaborator can't use (blocked pairs, prize, finders, +1 likes, collaborators); every host-only route answers a collaborator with `403 host_only`. A collaborator may edit the details, but only the notes and dates: an edit naming any other field is refused whole with `403 host_only`, and the party keeps the host's time zone. The page hides the sections the API didn't send.
 
 ## Data model
 

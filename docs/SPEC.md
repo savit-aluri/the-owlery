@@ -9,7 +9,7 @@ Created by Albus2993, 2026.
 | Who | How they get in | What they're for |
 |---|---|---|
 | **Host** | An invite code creates a party and a private host link | Runs the party |
-| **Collaborator** | The host makes them a private link | Helps the host let people in |
+| **Collaborator** | The host makes them a private link | Helps the host let people in, and can change the notes and dates |
 | **Guest** | The party's guest link (with a guest list, they pick their name from it); sending a letter gives them a private link | In the draw: gives one gift, gets one gift |
 | **+1** | Added by their guest on the letter (name, relation, "what do they like?") | Comes along, **not in the draw**. Doesn't buy anything. The host gets them a gift. |
 
@@ -30,7 +30,8 @@ A +1 can be a Partner, Friend, Mom, Dad, Sibling or Other family. Up to 3 per gu
 | Close, reopen, draw, redraw | ✓ | | |
 | See who has whom (on request) | ✓ | | |
 | +1 shopping list and AI ideas for +1s | ✓ | | |
-| Edit party details (including the draw time), set the secret prize, see who found it | ✓ | | |
+| Change the notes for guests and the dates (gift night, sign-ups close, the elves' draw) | ✓ | ✓ | |
+| Change the name, place, budget, currency, +1s and time zone; set the secret prize, see who found it | ✓ | | |
 | Add or remove collaborators | ✓ | | |
 | See their own giftee and that giftee's answers | | | ✓ |
 | Tick "Found a gift" and "Wrapped it" | | | ✓ |
@@ -53,7 +54,7 @@ Nobody else sees a guest's answers: not the host, not collaborators, not other g
 
 ## Rules
 
-**Signing up.** One letter per guest; names are unique within a party (ignoring case). Sending the same letter twice (a double tap, a retry) makes one guest. A party holds up to **25 guests**; +1s don't count towards that (each guest can bring up to 3). The 26th letter is told the party is full, even if several arrive at the same moment. Turning a guest away or removing them frees their place. "How do you know the host?" offers School, Work, Family, A friend of a friend or Somewhere else; Somewhere else opens a box to say where. Sign-ups close at the deadline or when the host closes them; the host can reopen before the draw if the deadline is moved later.
+**Signing up.** One letter per guest; names are unique within a party (ignoring case). Sending the same letter twice (a double tap, a retry) makes one guest. A party holds up to **25 guests**; +1s don't count towards that (each guest can bring up to 3). The 26th letter is told the party is full, even if several arrive at the same moment. Turning a guest away or removing them frees their place. The name box asks for a real name (nobody can shop for "Captain Tinsel"). "How do you know the host?" offers Friend, School, Work, Family, A friend of a friend or Somewhere else; Somewhere else opens a box to say where. The +1 question says +1s are mostly for parents and family who don't swap gifts: anyone who'll bring a gift sends their own letter. Sign-ups close at the deadline or when the host closes them; the host can reopen before the draw if the deadline is moved later.
 
 **The guest list.** The host can write the names of everyone they're inviting (up to 25). With a list, only those people can join: the guest link shows the names not yet taken, each guest picks theirs, and they're in straight away (with their +1s), no approval needed. A taken name drops off the list. Someone could pick another person's name; the real person finds it gone and tells the host, who removes the impostor, which frees the name. The host can add or prune names at any time; taking a name off doesn't remove someone who already joined. An empty list means anyone with the link can ask to join and the host lets them in.
 
@@ -129,4 +130,4 @@ One side candle in each guest's sky has no flame. Three quick taps light it and 
 
 ## Done means
 
-Each rule above has an automated test in `backend/tests/` (64 tests), the load test passes against the live site (including the race for the last place), and the smoke test in DEVELOPMENT.md passes.
+Each rule above has an automated test in `backend/tests/` (65 tests), the load test passes against the live site (including the race for the last place), and the smoke test in DEVELOPMENT.md passes.

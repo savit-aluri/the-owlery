@@ -574,12 +574,13 @@ class GuestService(Base):
 
 MAX_COLLABORATORS = 5
 HOST_ONLY = ApiError(403, "host_only", "Only the host can do that.")
+COLLAB_EDITS = frozenset({"notes", "partyAt", "closeAt", "drawAt"})  # the details a co-host may change
 
 
 class HostService(Base):
     """The host page. A collaborator gets the same page with less on it: they can let people in or
-    turn them away, and see the guest list and progress. Nobody but the host sees who drew whom,
-    the blocked pairs, the +1 shopping list, the prize or the collaborators."""
+    turn them away, see the guest list and progress, and change the notes and dates. Nobody but the
+    host sees who drew whom, the blocked pairs, the +1 shopping list, the prize or the collaborators."""
 
     def __init__(self, settings: Settings, db: Db, limiter: RateLimiter, auth: Auth, events: EventService,
                  draws: DrawService, ideas: GiftIdeas, clock: Callable[[], float] = time.time):
@@ -616,10 +617,11 @@ class HostService(Base):
                      "autoDrawError": meta.get("autoDrawError", "")},
             "progress": party_progress(everyone, meta),
         }
+        event["detailsVersion"] = int(meta["detailsVersion"])  # co-hosts edit the notes and dates too
         if role != "host":
             return out
         finds = sorted(self.db.query(ev(eid), "SECRET#"), key=lambda f: int(f["rank"]))
-        event.update(prize=meta.get("prize", ""), detailsVersion=int(meta["detailsVersion"]))
+        event["prize"] = meta.get("prize", "")
         out["blocks"] = [list(b) for b in meta.get("blocks", [])]
         out["secretFinders"] = [{"name": f["name"], "rank": int(f["rank"]), "foundAt": f["foundAt"]} for f in finds]
         out["plusOnes"] = [
@@ -824,7 +826,10 @@ class HostService(Base):
         return self.view(token)
 
     def update(self, token: str, body: Any) -> Dict[str, Any]:
-        _, meta = self._auth(token)
+        tok, meta = self._auth(token, collaborator_ok=True)
+        changes = body.get("event") if isinstance(body, dict) else None
+        if tok["role"] != "host" and isinstance(changes, dict) and set(changes) - COLLAB_EDITS:
+            raise ApiError(403, "host_only", "Co-hosts can change the notes and dates. The rest is up to the host.")
         self.events.update_details(meta, body)
         return self.view(token)
 

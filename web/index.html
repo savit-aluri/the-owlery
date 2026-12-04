@@ -28,7 +28,7 @@
 <script type="module" src="assets/index.js"></script>
 </head>
 <body>
-<main class="wrap stack">
+<main class="wrap stack split">
 <header class="hd">
 <h1>The Owlery</h1>
 <p class="intro">A Secret Santa for friends old and new. Guests fill in a Pensieve instead of a wishlist, the house-elves draw names in secret, and only the host can see who has whom.</p>
@@ -43,6 +43,7 @@
 </ol>
 </header>
 
+<div class="stack">
 <section class="parch card" id="mine-card" hidden>
 <h2>Your parties on this device</h2>
 <ul class="mine" id="mine"></ul>
@@ -83,6 +84,7 @@
 <div class="linkbox"><input type="text" id="joinlink" readonly aria-label="Guest link"><button type="button" class="btn next sm" id="copy-join">Copy</button></div>
 <p class="btns" style="margin-top:18px"><a class="btn back" id="preview" target="_blank" rel="noopener">See what guests see</a><a class="btn next" id="open-host">Open your host page</a></p>
 </section>
+</div>
 
 <p class="note">Made for friends. Party data is deleted 30 days after gift night.</p>
 <p class="sig">Created by Albus2993, 2026</p>

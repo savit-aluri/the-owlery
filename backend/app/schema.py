@@ -24,7 +24,7 @@ SHOPS = [
     {"n": "The garden centre", "d": "Plants, pets, living things", "a": "#3f6b3a"},
     {"n": "The games shop", "d": "Board games, puzzles, gadgets", "a": "#d0661e"},
 ]
-HOW = ["School", "Work", "Family", "A friend of a friend", "Somewhere else"]
+HOW = ["Friend", "School", "Work", "Family", "A friend of a friend", "Somewhere else"]
 HOW_ELSE = "Somewhere else"  # picking it opens a box to say where
 AVOID = ["Nuts", "Dairy", "Gluten", "Alcohol", "Chocolate", "Strong scents",
          "Ornaments and clutter", "More mugs"]

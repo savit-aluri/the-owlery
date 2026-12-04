@@ -32,7 +32,7 @@ h1{margin:0;font:400 clamp(36px,6.4vw,60px)/1.05 "Magic School","Cormorant Garam
 .how time{display:block;font:600 14px/1.3 "EB Garamond",Georgia,serif;color:#cdb37a;white-space:nowrap}
 .how b{display:block;margin:3px 0 4px;font:700 16px/1.25 "EB Garamond",Georgia,serif;color:#fff1cf}
 .how p{margin:0;font-size:16px;line-height:1.4;color:#e6d3a6}
-@media(max-width:760px){
+@media(max-width:760px),(min-width:1100px){
 .how{grid-template-columns:minmax(0,1fr);gap:14px}
 .how::before{left:8px;right:auto;top:10px;bottom:10px;width:2px;height:auto;background:linear-gradient(rgba(227,181,91,.15),rgba(227,181,91,.65),rgba(227,181,91,.15))}
 .how li{padding:0 0 0 32px}
@@ -313,3 +313,12 @@ details[open] summary{margin-bottom:4px}
 /* the invitation, ready to send */
 .invite{white-space:pre-wrap;font:inherit;font-size:.95rem;line-height:1.5;margin:4px 0 12px;padding:14px 16px;
   border-radius:10px;background:rgba(255,255,255,.45);border:1px dashed rgba(120,90,40,.35);color:inherit;max-height:none;overflow:auto}
+/* Wide screens: two columns, in the same reading order as on a phone */
+.cols{display:grid;gap:22px}
+@media(min-width:1100px){
+.wrap{max-width:1240px}
+.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:22px 56px;align-items:start}
+.split>.note,.split>.sig{grid-column:1/-1}
+.cols{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.flow>.prog{margin-top:0}
+}

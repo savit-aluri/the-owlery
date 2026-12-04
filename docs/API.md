@@ -148,7 +148,7 @@ Every action below returns this same view (as the caller's role sees it).
 | `POST /host/people/{pid}/approve` | | Let a guest (and their +1s) in | ✓ |
 | `POST /host/people/{pid}/reject` | | Turn a waiting guest away | ✓ |
 | `POST /host/people/{pid}/remove` | | Take someone out; adds `"outcome"`: `removed`, or after the draw `spliced` or `undone` | |
-| `PUT /host/event` | `{"version": 1, "event": {...fields to change...}}` | Edit details, including `drawAt` (`""` to draw by hand) | |
+| `PUT /host/event` | `{"version": 1, "event": {...fields to change...}}` | Edit details, including `drawAt` (`""` to draw by hand). `409 stale` if the version moved. | `notes`, `partyAt`, `closeAt`, `drawAt` only; any other field is `403 host_only` |
 | `PUT /host/guest-list` | `{"version": 2, "names": ["Alex", "Bea"]}` | Set the guest list, up to 25 names, no repeats. Empty means anyone with the link can ask. Taking a name off doesn't remove someone who joined. `409 stale` if the version moved. | |
 | `POST /host/people/{pid}/new-link` | `{"tokenHash": "<64 hex>"}` | A new private link for a guest who lost theirs. The page makes it and shows it once; the old one stops working at once. Idempotent on `tokenHash`. | |
 | `POST /host/blocks` | `{"a": "<pid>", "b": "<pid>"}` | Keep two guests apart | |

@@ -146,6 +146,37 @@ def test_collaborator_can_let_people_in_and_nothing_more(client):
     assert party.view()["draw"]["status"] == "OPEN"  # nothing slipped through
 
 
+def test_collaborator_can_change_the_notes_and_dates_and_nothing_else(client):
+    party = Party(client)
+    collab = add_collab(party)
+    view = party.c.ok("GET", "/api/host", token=collab)
+    assert view["event"]["detailsVersion"] == 1 and "prize" not in view["event"]
+    edit = {"notes": "Ugly jumpers. Dinner at 7:30", "partyAt": "2026-12-23T19:00:00-05:00",
+            "closeAt": "2026-12-08T23:59:00-05:00", "drawAt": "2026-12-09T12:00:00-05:00"}
+    out = party.c.ok("PUT", "/api/host/event", {"version": 1, "event": edit}, token=collab)
+    assert out["role"] == "collab" and "prize" not in out["event"]
+    host = party.view()["event"]
+    assert host["detailsVersion"] == 2 and host["notes"] == edit["notes"]
+    assert (host["partyAt"], host["closeAt"], host["drawAt"]) == (
+        "2026-12-24T00:00:00Z", "2026-12-09T04:59:00Z", "2026-12-09T17:00:00Z")
+    kept = {k: host[k] for k in ("title", "hostName", "where", "tz", "budget", "currency", "allowFamily", "prize")}
+    assert kept["where"] == "Sam's flat" and kept["tz"] == "America/New_York"
+    others = {"title": "Mine now", "hostName": "Priya", "where": "My place", "tz": "Asia/Kolkata", "budget": 5,
+              "currency": "INR", "allowFamily": False, "prize": "Nothing"}
+    for field, value in others.items():  # one host-only field is enough to refuse the whole edit
+        out = party.c.call("PUT", "/api/host/event", {"version": 2, "event": {"notes": "Hijack", field: value}},
+                           token=collab)
+        assert out["status"] == 403 and out["body"]["error"] == "host_only", (field, out)
+    stale = party.c.call("PUT", "/api/host/event", {"version": 1, "event": {"notes": "Old tab"}}, token=collab)
+    assert stale["status"] == 409
+    late_draw = party.c.call("PUT", "/api/host/event", {"version": 2, "event": {"drawAt": "2026-12-26T12:00:00-05:00"}},
+                             token=collab)
+    assert late_draw["status"] == 400  # the same date rules as the host's
+    after = party.view()["event"]
+    assert after["detailsVersion"] == 2 and after["notes"] == edit["notes"]
+    assert {k: after[k] for k in kept} == kept
+
+
 def test_collaborators_are_idempotent_capped_and_revocable(client):
     party = Party(client)
     token = new_token()

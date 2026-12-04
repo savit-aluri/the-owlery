@@ -27,7 +27,7 @@
 <script type="module" src="assets/join.js"></script>
 </head>
 <body>
-<main class="wrap">
+<main class="wrap split">
 <header class="hd">
 <p class="intro small">The Owlery</p>
 <h1 id="title">A Secret Santa</h1>
@@ -35,9 +35,10 @@
 <ul class="facts" id="facts"></ul>
 <h2 class="howh">How it works</h2>
 <ol class="how" id="how-steps"></ol>
-<div class="prog" id="prog"><p class="plabel" id="plabel"></p></div>
 </header>
 
+<div class="flow">
+<div class="prog" id="prog"><p class="plabel" id="plabel"></p></div>
 <section class="parch card" id="notice" hidden><h2 id="notice-h"></h2><p id="notice-p"></p><p id="notice-a"></p></section>
 
 <form class="letter parch" id="letter" novalidate autocomplete="off" hidden>
@@ -45,11 +46,11 @@
 <section class="step" aria-labelledby="h0">
 <h2 id="h0" tabindex="-1">Who's asking to join?</h2>
 <p class="lede">A few things so the group can get to know you, even if you've never met.</p>
-<div class="f" id="nm-f"><label class="lab" for="nm">What do your friends call you?</label><input type="text" id="nm" name="nm" maxlength="40" placeholder="Priya, Tom, Big Dave…"></div>
+<div class="f" id="nm-f"><label class="lab" for="nm">What do your friends call you?</label><input type="text" id="nm" name="nm" maxlength="40" placeholder="Priya, Tom, Dave…"><span class="hint">Your real name, please. House-elves take everything literally, and nobody can shop for “Captain Tinsel”.</span></div>
 <fieldset class="f" id="pick-f" hidden><legend class="lab">Which one are you?</legend><div class="chips" id="pick"></div><span class="hint" id="pick-hint"></span></fieldset>
 <fieldset class="f"><legend class="lab" id="how-q">How do you know the host?</legend><div class="chips" id="how"></div></fieldset>
 <div class="f" id="howElse-f" hidden><label class="lab sm" for="howElse">Where from?</label><input type="text" id="howElse" maxlength="40" placeholder="Book club, the climbing gym, next door…"></div>
-<fieldset class="f" id="bring-f"><legend class="lab">Bringing a +1?</legend><div class="chips" id="bring"></div></fieldset>
+<fieldset class="f" id="bring-f"><legend class="lab">Bringing a +1?</legend><div class="chips" id="bring"></div><span class="hint">Mostly for parents and family who come along but don't swap gifts. Anyone who'll bring a gift should send their own letter, so the elves draw them too.</span></fieldset>
 <div class="fam" id="fam" hidden><p class="hint">A +1 comes along to the party but isn't in the draw, so they don't need to buy anything. Tell the host what they like and the host will get them something.</p><div class="famrows" id="famrows"></div><button type="button" class="addfam" id="addfam">Add another +1</button></div>
 </section>
 
@@ -99,6 +100,7 @@
 <div class="linkbox"><input type="text" id="mylink" readonly aria-label="Your private link"><button type="button" class="btn next sm" id="copy">Copy</button></div>
 <p class="btns" style="margin-top:16px"><a class="btn back" id="open-me" href="#">Open my page</a></p>
 </section>
+</div>
 
 <p class="note">Made with The Owlery. Your answers are deleted 30 days after the party.</p>
 <p class="sig">Created by Albus2993, 2026</p>
