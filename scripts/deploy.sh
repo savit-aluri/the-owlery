@@ -5,11 +5,23 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# The auto-fixer pushes fixes to main and deploys them. Deploying an older checkout would quietly undo them,
-# so stop if GitHub has commits this checkout doesn't.
-if git rev-parse --git-dir >/dev/null 2>&1 && git fetch --quiet origin main 2>/dev/null; then
+# The live site is always exactly GitHub's main: push first, then deploy. The auto-fixer pushes fixes to main and
+# deploys them, so deploying anything else would either undo its fixes or be undone by its next deploy.
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  if ! git fetch --quiet origin main 2>/dev/null; then
+    echo "Couldn't reach GitHub to check this checkout matches main. Try again when it's back." >&2
+    exit 1
+  fi
+  if [ -n "$(git status --porcelain)" ]; then
+    echo "This checkout has changes that aren't committed. Commit and push them (or set them aside), then deploy." >&2
+    exit 1
+  fi
   if [ -n "$(git rev-list HEAD..origin/main)" ]; then
     echo "GitHub has commits this checkout doesn't (maybe an auto-fix). Run: git pull, then deploy again." >&2
+    exit 1
+  fi
+  if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+    echo "This checkout has commits that aren't on GitHub's main. Push them first, then deploy." >&2
     exit 1
   fi
 fi

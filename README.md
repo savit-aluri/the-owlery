@@ -59,6 +59,8 @@ scripts/deploy.sh
 
 It packages the API, installs the Anthropic SDK for Lambda, deploys the stack (about 5 minutes the first time; CloudFront takes the longest), uploads the pages and prints your site's address, like `https://d1234abcd.cloudfront.net`.
 
+The live site is always exactly GitHub's `main`: commit and push first, then deploy. In a git checkout, `scripts/deploy.sh` stops if anything isn't committed, if this checkout has commits GitHub doesn't, or if GitHub has commits it doesn't (run `git pull`). That way a deploy never undoes an auto-fix, and an auto-fix never undoes a deploy.
+
 Then:
 
 ```bash

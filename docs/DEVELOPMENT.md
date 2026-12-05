@@ -40,6 +40,8 @@ node --test "web/tests/*.test.mjs"
 - `test_asks.py`: asking for an invite code (emailed to the owner once per email, typos and bots send nothing, 3 an hour per IP and 40 a day for the site, a request that couldn't be emailed can be sent again).
 - `test_party_rules.py`: "Somewhere else" typed; the 25-guest cap (+1s don't count, every way out frees a place, after the draw too); the guest list (only listed names, straight in, spelled as the host wrote it, taken names drop off, pruning, empty means open, a list edit racing a letter, host only, no repeats, no more names than places); the draw time (between close and the party, the elves draw once at it, a failed try is reported and not repeated, a draw by hand isn't redone); new links (old stops working, retries are fine, host only); writes that lose a race for an item (sent again after a short pause, `503 busy` if it never clears, a real condition failure never retried).
 
+**Push first, then deploy.** `scripts/deploy.sh` deploys only a checkout that is exactly GitHub's `main`, so the live site never runs code GitHub doesn't have.
+
 **Every change is backward compatible**, by a person or by the auto-fixer (R11 in [AUTOFIX_RULES.md](AUTOFIX_RULES.md)). Links already sent keep working, a page left open keeps working against the new server until it's reloaded, data already in the table stays readable, and what browsers remember (`owlery:links` and the rest) keeps its meaning. Add fields, codes, pages and keys; don't rename or remove them. If something has to go, keep accepting the old form until every party that used it has been deleted (30 days after its gift night).
 
 Lint the template with `.venv/bin/pip install cfn-lint && .venv/bin/cfn-lint template.yaml`.
