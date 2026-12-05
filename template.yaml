@@ -640,6 +640,34 @@ Resources:
             "view": "table",
             "stacked": false
            }
+          },
+          {
+           "type": "log",
+           "x": 0,
+           "y": 38,
+           "width": 12,
+           "height": 7,
+           "properties": {
+            "title": "Where new hosts came from",
+            "query": "SOURCE '${ApiLogs}' | filter t = \"biz\" and e = \"party_hosted\" | stats count(*) as parties by via, heardFrom, source | sort parties desc",
+            "region": "${AWS::Region}",
+            "view": "table",
+            "stacked": false
+           }
+          },
+          {
+           "type": "log",
+           "x": 12,
+           "y": 38,
+           "width": 12,
+           "height": 7,
+           "properties": {
+            "title": "Parties hosted per day (open vs invite code)",
+            "query": "SOURCE '${ApiLogs}' | filter t = \"biz\" and e = \"party_hosted\" | stats count(*) as parties by bin(1d), via",
+            "region": "${AWS::Region}",
+            "view": "table",
+            "stacked": false
+           }
           }
          ]
         }

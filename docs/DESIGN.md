@@ -33,7 +33,7 @@ One origin for pages and API, so no CORS. CloudFront adds a secret `X-Origin-Ver
 
 | Who | Link | Role on the token |
 |---|---|---|
-| Host | An invite code (`scripts/invite.sh`) creates a party and a **host link** | `host` |
+| Host | Anyone hosts from the front page (3 a day per IP, 300 a day for the site; an invite code from `scripts/invite.sh` skips both), which creates a party and a **host link** | `host` |
 | Collaborator | The host makes a **collaborator link** on the host page | `collab` |
 | Guest | The public **guest link** lets them send a letter, which creates their **private link** | `guest` |
 
@@ -58,7 +58,7 @@ One DynamoDB table, on-demand, `pk`/`sk` strings:
 | `TOKEN#<sha256>` | `TOKEN` | private link → role, party, person or collaborator |
 | `INVITE#<sha256>` | `INVITE` | invite code, uses left |
 | `USAGE#<yyyymm>` | `GLOBAL` | AI calls this month |
-| `RL#<key>` | `<window>` | rate-limit counters |
+| `RL#<key>` | `<window>` | rate-limit counters (fixed windows); some are keyed by IP address, and each expires (TTL) two windows after it's made |
 | `ASK#<sha256 of email>` | `ASK` | a request for an invite code: name, email, note; deleted after 30 days (TTL) |
 
 GSI1 (`gsi1pk = "DUE"`, `gsi1sk = "<when>#<eid>"`) lists parties by their next deadline, so the sweeper reads only what's due. The next deadline (`next_due`) is sign-ups closing while open, then the draw time if there is one and the elves haven't tried yet, then deletion. After handling a party, the sweeper re-points it at its next deadline, so a party drawn by hand early simply moves on to its deletion date. Every item also carries a `ttl` 400 days out as a backstop.
@@ -156,26 +156,28 @@ Three sources, one CloudWatch dashboard (`owlery`, linked from the stack's `Dash
 |---|---|---|
 | CloudFront access logs, delivered as JSON to the `CdnLogs` log group | every page and file served: path, status, browser, referring site, country, bytes, time taken. No IP address, query string or cookie. API paths do include party slugs and person ids, so the log group stays private to the account. | 30 days |
 | One JSON line per API call (`backend/app/metrics.py`, `t: "req"`) | route with ids blanked (`POST /api/host/people/{id}/approve`), status, error code, milliseconds | 90 days |
-| One JSON line per business event (`t: "biz"`) | `party_hosted`, `letter_sent`, `guest` (let in, turned away, removed; by host or co-host), `drawn`, `elves_draw`, `host_close`/`reopen`/`draw`/`redraw`, `details_edited`, `step` (a sock), `secret_found`, `cohost_added`, `ai_ideas`, `code_requested`, `sweep` | 90 days |
+| One JSON line per business event (`t: "biz"`) | `party_hosted` (with `via`: code or open, `heardFrom`, `source`), `letter_sent`, `guest` (let in, turned away, removed; by host or co-host), `drawn`, `elves_draw`, `host_close`/`reopen`/`draw`/`redraw`, `details_edited`, `step` (a sock), `secret_found`, `cohost_added`, `ai_ideas`, `code_requested`, `sweep` | 90 days |
 
 Page views are GETs of `/` or an `.html` page answered 2xx/3xx, minus browsers that name themselves as bots or link previewers (WhatsApp, Slack and others fetch a page to draw a preview). The dashboard's log widgets are Logs Insights queries, so there are no custom metrics to pay for; each refresh scans a few MB.
+
+Two widgets show where new hosts come from: `party_hosted` by `via`, `heardFrom` (the front page's optional question) and `source` (`?from=` on links from the guides, the trust page, guest pages and the sign-up page, kept for the visit in `sessionStorage`), and parties per day, open or with a code. Neither answer is stored with the party.
 
 ## Problem reports and the auto-fixer
 
 Hosts and co-hosts report problems from their page (`POST /api/host/reports`). Claude triages each one with a short guide to how the site is meant to work: a bug, a how-to, a feature request, or not a problem. The reporter sees its reply at once. Only a bug is queued, and only with a `fix_brief` that triage writes without names, addresses or anyone's words. A report asking for new abilities, data exports or different access rules is a feature, never a bug. The report itself stays in the table (30 days) and the owner's inbox.
 
-`.github/workflows/autofix.yml` runs every 30 minutes and takes at most 3 bugs a day, one at a time. No person approves a fix. Instead:
+`.github/workflows/autofix.yml` runs every 30 minutes and takes at most 3 bugs a day, one at a time. No person approves a fix. Instead, every fix must keep the hard rules in [AUTOFIX_RULES.md](AUTOFIX_RULES.md) (R1 to R10): the fixer reads them first, the script checks every changed line against them, and two reviewers judge the change by them.
 
 | Job | Can reach | Does |
 |---|---|---|
 | take | the Claude key and the AUTOFIX queue (role `AutofixAgentRole`) | finds the oldest queued bug |
 | fix | the same | Claude Code (`claude -p --bare`, edits and the two test runners only) writes a failing test and the fix |
-| check | no AWS, read-only repo | allowed files only (`web/` pages and scripts, `backend/app/`, tests, docs; never the stack, scripts, workflows, dependencies or test fixtures), at most 400 lines, no deletions, no network calls, code from strings, secrets or other risky code; then the new test must fail on the old code and every test must pass with the fix |
-| review | the Claude key | a second Claude reads only the diff and approves it or not: no data exposure, nothing loosened, nothing beyond the bug |
+| check | no AWS, read-only repo | allowed files only (`web/` pages and scripts, `backend/app/`, tests, docs; never the stack, scripts, workflows, dependencies or test fixtures), at most 400 lines, no deletions, no network calls, code from strings, secrets or other risky code; every changed line, added or removed, against R1 to R6 (no table, key or expiry changes; no access changes; no limit loosened; nothing new logged, emailed, sent to the AI or kept in the browser; nothing from outside; no edits to the rules, their test or the trust page), each refusal naming its rule; then the new test must fail on the old code and every test must pass with the fix |
+| review | the Claude key | two Claude reviewers, asked separately, each read only the diff, its title and the rules, never the report or each other's verdict: one judges security and privacy, the other correctness and scope. The fix goes on only if both approve; one no, an unreadable answer or a refusal stops it (`consensus` in `scripts/autofix.py`) |
 | ship | the "production" environment (`AutofixDeployRole`: the queue, the pages bucket, the two functions' code, alarms, the owner's email) | commits as "Owlery auto-fixer", pushes to main, deploys (pages with `scripts/build_web.sh`, functions with `update-function-code`), then watches for 15 minutes: any new alarm or two failed site checks rolls the pages and functions back and reverts the commit |
 | finish | the same | marks the bug and emails the owner when a fix isn't shipped (with the change attached) |
 
-The jobs that run code the fixer wrote (fix, check) can only reach what the fixer already had. The jobs that can deploy never run that code, and text from a report reaches them only through environment variables. GitHub signs in to AWS with OIDC: no AWS keys live in GitHub, and only jobs in the `production` environment, which is limited to `main`, can take the deploy role. `scripts/deploy.sh` refuses to deploy from a checkout that's behind GitHub, so a manual deploy can't quietly undo an auto-fix. What's left is a cleverly worded report steering the fixer into a harmful change that passes every check; the file limits, the risky-code scan and a reviewer that never sees the report make that hard, not impossible.
+The jobs that run code the fixer wrote (fix, check) can only reach what the fixer already had. The jobs that can deploy never run that code, and text from a report reaches them only through environment variables. GitHub signs in to AWS with OIDC: no AWS keys live in GitHub, and only jobs in the `production` environment, which is limited to `main`, can take the deploy role. `scripts/deploy.sh` refuses to deploy from a checkout that's behind GitHub, so a manual deploy can't quietly undo an auto-fix. What's left is a cleverly worded report steering the fixer into a harmful change that passes every check; the hard rules, the risky-code scan and two reviewers that never see the report make that hard, not impossible. `backend/tests/test_autofix_rules.py` keeps the rules page and the script in step and tries a sample change against each rule. The first real fix shipped on 5 December 2026 (`3d348d1`) and held through its watch.
 
 Off switch: the repository variable `AUTOFIX_ENABLED` (anything but `on`). Dry run: start the workflow by hand with "dry run" ticked; it does everything but push and deploy.
 

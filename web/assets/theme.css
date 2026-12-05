@@ -267,6 +267,8 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 details summary{list-style:none;display:inline-flex}
 details summary::-webkit-details-marker{display:none}
 details[open] summary{margin-bottom:4px}
+.codebox{margin:4px 0 14px}
+.codebox summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .fammember{padding:14px 0;border-top:1px dashed rgba(91,70,48,.3)}
 .parch a.btn.next,.parch a.btn.send{color:var(--gold2)}
 .parch a.btn.back{color:var(--brown)}

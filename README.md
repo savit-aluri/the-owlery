@@ -2,7 +2,7 @@
 
 A Secret Santa site for friends old and new. A host sets up a party and shares one link. Guests fill in a short "Pensieve" (this-or-that picks, sliders, a few prompts, allergies) instead of a wishlist. The host lets people in. Once sign-ups close, the host casts ***Donum Arcanum!*** and the house-elves draw names at random. Each Santa opens their own private page to see their giftee's answers, with optional AI gift ideas from Claude.
 
-**Live at [the-owlery-gift.com](https://the-owlery-gift.com).** Hosting a party there needs an invite code. To look around without one, run the [local demo](#try-it-locally-no-aws-needed): it comes with a sample party.
+**Live at [the-owlery-gift.com](https://the-owlery-gift.com).** Anyone can host a party there, up to 3 a day; an invite code skips the limit. To look around with a sample party, run the [local demo](#try-it-locally-no-aws-needed): it comes with a sample party.
 
 <p align="center">
   <img src="docs/screenshots/front.jpg" alt="The front page: The Owlery, how it works in five steps, and the form to host a party" width="49%">
@@ -40,7 +40,7 @@ python3 -m venv .venv && .venv/bin/pip install -r backend/requirements-dev.txt
 .venv/bin/python dev/serve.py --demo
 ```
 
-Open http://localhost:8787. The invite code is `local-test`. `--demo` prints links for a sample party: a host, a collaborator, five guests and two +1s. The API runs against an in-memory fake of AWS, and AI ideas are placeholders.
+Open http://localhost:8787. Hosting needs no code; `local-test` works if you want to try one. `--demo` prints links for a sample party: a host, a collaborator, five guests and two +1s. The API runs against an in-memory fake of AWS, and AI ideas are placeholders.
 
 ## Put it on the web
 
@@ -65,7 +65,7 @@ Then:
 scripts/invite.sh
 ```
 
-prints a host invite code. Give it to whoever will host (or use it yourself on the front page). People can also ask for one on the site's "ask for a code" page (`ask.html`, linked from the front page).
+prints a host invite code. Anyone can host without one (3 parties a day per address, 300 a day for the site); a code skips those limits, for people who host a lot. People can ask for one on the site's "ask for a code" page (`ask.html`, linked from the code box on the front page).
 
 To be emailed when something breaks, and for each "ask for a code" request, deploy once with your address:
 
@@ -93,7 +93,7 @@ The default model is Claude Opus 5.5. To spend about 1/40th as much, deploy with
 
 ### Let the elves fix reported bugs (optional)
 
-Hosts and co-hosts can report a problem from their page. Claude answers questions on the spot, and a real bug can be fixed, checked and deployed by itself, with no one approving (see [DESIGN.md](docs/DESIGN.md#problem-reports-and-the-auto-fixer) for the checks and the rollback). It needs the AI key above and a GitHub repository. After a deploy (which creates two narrow AWS roles that GitHub signs in to, with no keys stored in GitHub):
+Hosts and co-hosts can report a problem from their page. Claude answers questions on the spot, and a real bug can be fixed, checked and deployed by itself, with no one approving, as long as the fix keeps the [hard rules](docs/AUTOFIX_RULES.md) and two independent AI reviewers both approve it (see [DESIGN.md](docs/DESIGN.md#problem-reports-and-the-auto-fixer) for the checks and the rollback). It needs the AI key above and a GitHub repository. After a deploy (which creates two narrow AWS roles that GitHub signs in to, with no keys stored in GitHub):
 
 ```bash
 gh api -X PUT "repos/OWNER/REPO/environments/production" --input - <<< '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}'

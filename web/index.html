@@ -51,8 +51,7 @@
 
 <form class="parch card" id="host-form" novalidate autocomplete="off">
 <h2>Host a party</h2>
-<p class="lede">You'll need an invite code from whoever runs this site. <a href="ask.html">No code? Ask for one.</a></p>
-<div class="f"><label class="lab" for="code">Invite code</label><input type="text" id="code" maxlength="40" placeholder="abcd-efgh-jkmn" autocapitalize="off" spellcheck="false"></div>
+<p class="lede">Free, with no accounts and no ads. Anyone can host, up to 3 parties a day.</p>
 <div class="grid2">
 <div class="f"><label class="lab" for="hostName">Your name</label><input type="text" id="hostName" maxlength="40" placeholder="Sam"></div>
 <div class="f"><label class="lab" for="title">Party name</label><input type="text" id="title" maxlength="60" placeholder="Friends' Christmas Swap"></div>
@@ -70,6 +69,8 @@
 <div class="f"><label class="lab" for="notes">Anything else guests should know? <span class="muted">(optional)</span></label><textarea id="notes" maxlength="300" placeholder="Dress code: ugly jumpers. Bring a snack to share. Dinner at 7:30."></textarea></div>
 <div class="f"><label class="check"><input type="checkbox" id="allowFamily" checked><span>Guests can bring a +1 (a partner, a friend, a parent). +1s aren't in the draw: you'll see what each one likes, so you can get them something.</span></label></div>
 <div class="f"><label class="lab" for="prize">A secret prize <span class="muted">(optional)</span></label><input type="text" id="prize" maxlength="120" placeholder="A box of fancy chocolates"><span class="hint">Somewhere on each guest's page hides something that isn't quite like the rest. Whoever finds it sees this prize, and you see who found it first. Don't tell anyone where it is.</span></div>
+<div class="f"><label class="lab" for="heardFrom">How did you hear about The Owlery? <span class="muted">(optional)</span></label><select id="heardFrom"><option value="">Rather not say</option><option value="guest">I was a guest at a party here</option><option value="friend">A friend told me</option><option value="search">A search engine</option><option value="social">Social media</option><option value="news">A news site or forum</option><option value="other">Somewhere else</option></select><span class="hint">Only counted, never kept with your party.</span></div>
+<details class="codebox" id="code-open"><summary>Have an invite code?</summary><div class="f"><label class="lab" for="code">Invite code</label><input type="text" id="code" maxlength="40" placeholder="abcd-efgh-jkmn" autocapitalize="off" spellcheck="false"><span class="hint">A code skips the daily limits. <a href="ask.html">Ask for one</a> if you host lots of parties.</span></div></details>
 <p class="err" id="err" aria-live="polite"></p>
 <button type="submit" class="btn send" id="create">Host this party</button>
 </form>
@@ -86,7 +87,8 @@
 </section>
 </div>
 
-<p class="note">Made for friends. Party data is deleted 30 days after gift night.</p>
+<p class="note">Made for friends. Party data is deleted 30 days after gift night. <a href="trust.html">How we keep your party safe</a></p>
+<p class="note">Guides: <a href="secret-santa-exclusions.html">Keep couples apart</a> · <a href="secret-santa-plus-ones.html">Plus-ones welcome</a> · <a href="secret-santa-no-sign-up.html">No sign-up needed</a></p>
 <p class="sig">Created by Albus2993, 2026</p>
 </main>
 </body>

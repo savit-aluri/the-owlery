@@ -48,7 +48,7 @@ The party as guests see it, plus the questions. `drawAt` is when the elves draw 
 Host a party. `hostTokenHash` is the SHA-256 (hex) of the host link the browser made. Repeating the same request returns the same party with `"replayed": true`.
 
 ```json
-{"inviteCode": "abcd-efgh-jkmn", "hostTokenHash": "<64 hex>",
+{"inviteCode": "abcd-efgh-jkmn", "hostTokenHash": "<64 hex>", "heardFrom": "guest", "from": "plus-ones",
  "event": {"title": "...", "hostName": "...", "where": "...", "notes": "...",
            "partyAt": "2026-12-24T19:00:00-05:00", "closeAt": "2026-12-09T23:59:00-05:00",
            "drawAt": "2026-12-10T19:00:00-05:00", "tz": "America/New_York",
@@ -56,10 +56,12 @@ Host a party. `hostTokenHash` is the SHA-256 (hex) of the host link the browser 
 ```
 → `{"eventId": "...", "slug": "na62fc38vb"}`
 
+`inviteCode` is optional. Without one, each IP can host 3 parties a day and the whole site 300 a day; past that is `429 slow_down`, saying when to come back (a code skips both). A retry of a party that was already made is answered before the limits are checked, so it doesn't count. `heardFrom` (`friend`, `guest`, `search`, `social`, `news` or `other`) and `from` (a page tag: up to 24 lowercase letters, digits or dashes) are optional, only counted in the `party_hosted` log line and never stored; anything else counts as blank.
+
 The code is read loosely: any case, spaces, and missing or odd dashes (`ABCD EFGH JKMN` and `abcdefghjkmn` both work). A wrong or used-up code is `403 bad_invite`. Each IP gets 5 wrong codes an hour, then `429 slow_down` even for a right one, until the hour turns over; the message says how many minutes are left. Mistakes in the party details (`400`) don't count as wrong codes, only toward 30 tries an hour.
 
 ### `POST /invite-requests`
-Ask the site's owner for an invite code (the page `ask.html`).
+Ask the site's owner for an invite code, which skips the daily limits on hosting (the page `ask.html`, linked from the front page's code box).
 
 ```json
 {"name": "Priya", "email": "priya@example.com", "note": "Office swap, about 15 people", "website": ""}

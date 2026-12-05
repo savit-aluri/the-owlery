@@ -8,16 +8,20 @@ Created by Albus2993, 2026.
 
 | Who | How they get in | What they're for |
 |---|---|---|
-| **Host** | An invite code creates a party and a private host link | Runs the party |
+| **Host** | Anyone, from the front page (3 parties a day; an invite code skips the limits). Makes a party and a private host link | Runs the party |
 | **Collaborator** | The host makes them a private link | Helps the host let people in, and can change the notes and dates |
 | **Guest** | The party's guest link (with a guest list, they pick their name from it); sending a letter gives them a private link | In the draw: gives one gift, gets one gift |
 | **+1** | Added by their guest on the letter (name, relation, "what do they like?") | Comes along, **not in the draw**. Doesn't buy anything. The host gets them a gift. |
 
 A +1 can be a Partner, Friend, Mom, Dad, Sibling or Other family. Up to 3 per guest, if the host allows +1s.
 
-## Getting an invite code
+## Hosting, and invite codes
 
-Hosting needs an invite code. Anyone can ask for one on `ask.html` (linked from the front page): their name, their email and an optional note. The site's owner gets an email, makes a code with `scripts/invite.sh` and replies by hand. The owner's address is never shown, and requests are deleted after 30 days.
+Anyone can host from the front page with no code: up to 3 parties a day from one address, and up to 300 a day for the whole site, a ceiling on bots and costs. A double tap or a retry of a party that was made doesn't count twice. An invite code skips both limits; it sits in a "Have an invite code?" box under the form.
+
+The front page also asks, optionally, where the host heard of The Owlery (a guest, a friend, search, social media, news, other). That answer, and which page sent them (`?from=` on links from the guides, the trust page, guest pages and the sign-up page), is counted on the owner's dashboard and never kept with the party.
+
+People who host a lot can ask for a code on `ask.html` (linked from the code box): their name, their email and an optional note. The site's owner gets an email, makes a code with `scripts/invite.sh` and replies by hand. The owner's address is never shown, and requests are deleted after 30 days.
 
 ## Who can do what
 
@@ -69,7 +73,7 @@ Nobody else sees a guest's answers: not the host, not collaborators, not other g
 
 **The invitation.** The host page drafts a message from the party's name, date, place, budget and sign-up deadline. The host (or a co-host) can rewrite any of it in the box; the guest link is added at the end when they share it to a chat app or copy it. Edits are kept in that browser. If the party details change after an edit, the page says so and offers to start again from the details.
 
-**Reporting a problem.** At the bottom of the host page, the host or a co-host can tell the elves what went wrong. Their browser, time zone and the page's recent errors go with it, never a private link. Claude sorts it at once and the answer shows on the page: a how-to question gets told where to click; a feature request is noted; a real bug is queued for the auto-fixer, which fixes it with no one approving by hand, as long as the fix passes every check (see DESIGN.md). The site's owner gets an email for every report and for every fix that ships, is rolled back or is turned down. Reports are deleted after 30 days.
+**Reporting a problem.** At the bottom of the host page, the host or a co-host can tell the elves what went wrong. Their browser, time zone and the page's recent errors go with it, never a private link. Claude sorts it at once and the answer shows on the page: a how-to question gets told where to click; a feature request is noted; a real bug is queued for the auto-fixer, which fixes it with no one approving by hand, as long as the fix keeps the hard rules in [AUTOFIX_RULES.md](AUTOFIX_RULES.md) and two independent AI reviewers both approve it (see DESIGN.md). The site's owner gets an email for every report and for every fix that ships, is rolled back or is turned down. Reports are deleted after 30 days.
 
 **Lost links.** A guest's private link is the only key to their page. If they lose it, the host presses "New link" next to their name and sends them the new one; the old link stops working at once.
 
@@ -120,7 +124,9 @@ One side candle in each guest's sky has no flame. Three quick taps light it and 
 - The front page has a description, a preview card for link sharing (WhatsApp, iMessage, Slack), structured data, a sitemap and robots.txt, so search engines can list it.
 - The sign-up page has its own preview card ("You're invited to a Secret Santa") and isn't indexed. Guest and host pages aren't indexed.
 - Private links live after `#`, so they're never sent to a server, a search engine or a preview bot.
-
+- Three short guides answer what people search for, each with a button to host: keeping couples apart (`secret-santa-exclusions.html`), plus-ones (`secret-santa-plus-ones.html`) and no sign-up (`secret-santa-no-sign-up.html`). They're in the sitemap.
+- `trust.html`, "How we keep your party safe", sets out the privacy promises and how bugs get fixed under the hard rules. It's linked from the front, host, sign-up and guide pages, and the auto-fixer may never edit it (R6).
+- A guest's page ends with "Host your own Secret Santa", and the sign-up page with "Host your own party".
 ## Limits
 
 | | |
@@ -132,10 +138,11 @@ One side candle in each guest's sky has no flame. Three quick taps light it and 
 | Collaborators per party | 5 |
 | Blocked pairs per party | 50 |
 | AI asks per Santa, per +1, per site per month | 3, 3, 300 |
+| Parties hosted without a code | 3 per IP per day, 300 a day for the site |
 | Wrong invite codes / tries at hosting / letters, per IP per hour | 5 / 30 / 20 (mistakes in the party details aren't wrong codes) |
 | Requests for an invite code | 3 per IP per hour, 40 a day for the site; one per email per 30 days |
 | Ticks per guest per hour | 120 |
 
 ## Done means
 
-Each rule above has an automated test in `backend/tests/` (75 tests), the load test passes against the live site (including the race for the last place), and the smoke test in DEVELOPMENT.md passes.
+Each rule above has an automated test in `backend/tests/` (119 tests, the auto-fixer's hard rules included), the load test passes against the live site (including the race for the last place), and the smoke test in DEVELOPMENT.md passes.

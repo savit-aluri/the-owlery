@@ -3,6 +3,14 @@ import {$, api, browserZone, copy, esc, flyOwl, newLink, remember, saved, setup,
 
 setup();
 
+// Where this visit came from, when a link we posted says so (?from=hn). Not a secret; kept for this tab only.
+const FROM_KEY = 'owlery:from';
+try {
+  const from = new URLSearchParams(location.search).get('from');
+  if (from && /^[a-z0-9-]{1,24}$/.test(from)) sessionStorage.setItem(FROM_KEY, from);
+} catch { /* private mode: we just don't count it */ }
+const cameFrom = () => { try { return sessionStorage.getItem(FROM_KEY) || ''; } catch { return ''; } };
+
 // Suggest Christmas Eve at 7 pm, with sign-ups closing on 9 December, in this browser's time zone.
 const now = new Date();
 const year = now > new Date(now.getFullYear(), 11, 9, 23, 59) ? now.getFullYear() + 1 : now.getFullYear();
@@ -22,7 +30,7 @@ $('host-form').addEventListener('submit', async e => {
   e.preventDefault();
   const err = $('err');
   const val = id => $(id).value.trim();
-  const missing = [['code', 'your invite code'], ['hostName', 'your name'], ['title', 'a party name'], ['where', 'where it is'],
+  const missing = [['hostName', 'your name'], ['title', 'a party name'], ['where', 'where it is'],
     ['partyAt', 'when it is'], ['closeAt', 'when sign-ups close']].find(([id]) => !val(id));
   if (missing) { shake(err, `Add ${missing[1]} first.`); $(missing[0]).focus(); return; }
   if (new Date($('closeAt').value) >= new Date($('partyAt').value)) { shake(err, 'Sign-ups need to close before the party.'); return; }
@@ -36,7 +44,8 @@ $('host-form').addEventListener('submit', async e => {
   err.textContent = '';
   try {
     const out = await api('POST', '/events', {body: {
-      inviteCode: val('code'), hostTokenHash: await sha256hex(link),
+      ...(val('code') ? {inviteCode: val('code')} : {}), hostTokenHash: await sha256hex(link),
+      heardFrom: $('heardFrom').value, from: cameFrom(),
       event: {
         title: val('title'), hostName: val('hostName'), where: val('where'), notes: $('notes').value.trim(),
         partyAt: toUtc($('partyAt').value), closeAt: toUtc($('closeAt').value), drawAt: drawAt ? toUtc(drawAt) : '',
@@ -59,6 +68,7 @@ $('host-form').addEventListener('submit', async e => {
     $('done-h').focus({preventScroll: true});
   } catch (ex) {
     if (ex.code !== 'offline') link = null;
+    if (/invite code/i.test(ex.message || '')) $('code-open').open = true;
     shake(err, ex.message);
   } finally {
     button.disabled = false;

@@ -2,7 +2,7 @@
 
 Routes (private links travel in the X-Santa-Link header, never in a URL):
   GET  /api/events/{slug}                 public party details and the questions
-  POST /api/events                        host a party (needs an invite code)
+  POST /api/events                        host a party (open within daily limits; an invite code skips them)
   POST /api/invite-requests               ask the site's owner for an invite code
   POST /api/events/{slug}/join            send your letter
   GET  /api/me        PUT /api/me         your page; edit your answers

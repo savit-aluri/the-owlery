@@ -15,7 +15,7 @@ python3 -m venv .venv
 .venv/bin/python dev/serve.py --demo
 ```
 
-- http://localhost:8787, invite code `local-test`.
+- http://localhost:8787 (no code needed to host; the invite code `local-test` works too).
 - The API runs in-process against [moto](https://github.com/getmoto/moto) (a fake DynamoDB and KMS in memory). Data is gone when you stop it.
 - AI gift ideas are placeholders (`AI_FAKE`), so no key and no cost.
 - The server sends the same Content Security Policy as production, so an inline script fails here too.
@@ -28,12 +28,13 @@ python3 -m venv .venv
 node --test "web/tests/*.test.mjs"
 ```
 
-81 server tests (about 15 seconds) and 3 browser-code tests (Node 22 or later; no packages needed).
+119 server tests (about 16 seconds) and 3 browser-code tests (Node 22 or later; no packages needed).
 
 - `test_draw_plan.py`: the draw on its own. Valid loops, blocked pairs, impossible groups, rough uniformity.
-- `test_api.py`: whole flows through the real handler against moto. Hosting, invite codes (typed loosely; only wrong codes count toward the hourly cap, and the 429 says when to come back), idempotent retries, name clashes, a full party with +1s and blocks, the draw, removal after the draw, AI limits and consent, the hidden candle, editing, the sweeper, the origin check.
+- `test_api.py`: whole flows through the real handler against moto. Hosting (open within 3 a day per IP and 300 for the site, a retry doesn't count twice, where hosts heard of us is counted and not stored), invite codes (typed loosely; only wrong codes count toward the hourly cap, and the 429 says when to come back), idempotent retries, name clashes, a full party with +1s and blocks, the draw, removal after the draw, AI limits and consent, the hidden candle, editing, the sweeper, the origin check.
 - `test_features.py`: +1s (relations, never drawn, removing one keeps the pairs, host AI ideas and consent, no names in the AI brief); the host's pairs view (matches every guest's giftee, needs a draw); collaborators (every host-only route answers `403 host_only`, they can change the notes and dates but nothing else in the details, adding is idempotent and capped at 5, removing revokes the link, a collaborator link isn't a guest link); the sock game (who counts, each step counts once, a stale tab can't double count, the order rules, redraw and splice resets, the elves going free, the golden sock).
 - `test_metrics.py`: one log line per API call, grouped by route with ids blanked (and `other` for unknown paths), and nothing personal in any line; business events follow a party from hosting to the draw, and a repeated tick isn't counted twice.
+- `test_autofix_rules.py`: the auto-fixer's hard rules. `docs/AUTOFIX_RULES.md` and `scripts/autofix.py` list the same rules; a plain bug fix (including the first real one) passes; a sample change for each rule (a new table field, a widened role, a raised limit, a new log line, a network call, an edit to the rules or the trust page) is refused under that rule; size, tests and secrets; both reviewers must approve.
 - `test_reports.py`: problem reports (a how-to gets its answer and isn't queued; a co-host's bug is queued without the reporter's words; guests can't report; text and context are checked and capped; 5 a day per party; a failed triage still reaches the owner and gives back its AI ask; a "bug" that asks for more than a fix isn't queued).
 - `web/tests/common.test.mjs`: party times in the party's time zone (and back, across daylight saving), "Thu, Dec 24 at 5:00 PM", and verbs that follow one host or several. `web/tests/browser.mjs` stands in for the little of a browser the page scripts touch when they load.
 - `test_asks.py`: asking for an invite code (emailed to the owner once per email, typos and bots send nothing, 3 an hour per IP and 40 a day for the site, a request that couldn't be emailed can be sent again).
@@ -91,7 +92,7 @@ mockups/        the first clickable prototype
 
 ### Smoke test on real AWS (about 20 minutes)
 
-1. `scripts/invite.sh 2`, then host a test party on the site with the code. Turn on +1s.
+1. Host a test party on the site with no code, and turn on +1s. (`scripts/invite.sh 2` makes a code if you're over today's limit.)
 2. Open the guest link in a private window and send a letter with a +1, picking "Somewhere else" and typing where. Send another from your phone, and a third.
 2a. Add a guest list with those three names and one more. Open the guest link again: only the fourth name is offered. Send a letter as them: they're in straight away. Take a name off and check it can't be used.
 2b. Rewrite a line of the invitation and press "Share the invitation" on your phone: your text goes with the guest link at the end. Reload: your edit is still there.
@@ -103,7 +104,7 @@ mockups/        the first clickable prototype
 8. CloudTrail → Event history, filter on `Decrypt`: the pairs view shows up as one call per pair.
 9. Remove a guest and the collaborator; check both links stop working. Press "New link" for another guest: the old link stops working, the new one opens their page.
 9a. Set the draw time a few minutes after closing sign-ups on a test party with 3 guests in: within 15 minutes of it, the elves have drawn.
-10. Paste the site's address into a chat app: the preview card shows. `/robots.txt` and `/sitemap.xml` load.
+10. Paste the site's address into a chat app: the preview card shows. `/robots.txt`, `/sitemap.xml`, `/trust.html` and the three guides load.
 11. Leave the test party: the sweeper deletes it 30 days after its party date.
 
 ## Load test

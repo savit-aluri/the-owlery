@@ -1,6 +1,8 @@
 """End-to-end API flows against moto: hosting, joining, approving, blocking, drawing, splicing."""
 from __future__ import annotations
 
+import json
+
 from conftest import Party, add_invite, event_body, new_token, profile, token_hash
 
 
@@ -62,6 +64,48 @@ def test_create_is_idempotent(client):
     first = client.ok("POST", "/api/events", body)
     second = client.ok("POST", "/api/events", body)
     assert second["slug"] == first["slug"] and second.get("replayed")
+
+
+def test_anyone_can_host_without_a_code_within_daily_limits(client):
+    for _ in range(3):
+        assert host_try(client, code="")["status"] == 200
+    out = host_try(client, code="")
+    assert out["status"] == 429 and out["body"]["message"].startswith("You've hosted a few parties today.")
+    assert host_try(client, code="", ip="198.51.100.7")["status"] == 200  # someone else isn't affected
+    assert host_try(client)["status"] == 200  # an invite code skips the limit
+    body = {"hostTokenHash": token_hash(new_token()), "event": event_body()}  # no inviteCode key at all
+    assert client.call("POST", "/api/events", body, ip="192.0.2.44")["status"] == 200
+
+
+def test_the_whole_site_has_a_daily_ceiling_on_open_hosting(client, monkeypatch):
+    from app import services
+    monkeypatch.setattr(services, "OPEN_PER_DAY", 2)
+    assert host_try(client, code="", ip="192.0.2.1")["status"] == 200
+    assert host_try(client, code="", ip="192.0.2.2")["status"] == 200
+    out = host_try(client, code="", ip="192.0.2.3")
+    assert out["status"] == 429 and "An invite code skips this limit." in out["body"]["message"]
+    assert host_try(client, ip="192.0.2.3")["status"] == 200
+
+
+def test_an_open_retry_gives_back_the_same_party(client):
+    body = {"inviteCode": "", "hostTokenHash": token_hash(new_token()), "event": event_body()}
+    first = client.ok("POST", "/api/events", body)
+    for _ in range(3):  # a double tap or a retry doesn't use up the day's limit
+        again = client.ok("POST", "/api/events", body)
+        assert again["slug"] == first["slug"] and again.get("replayed")
+    assert host_try(client, code="")["status"] == 200
+
+
+def test_where_hosts_heard_of_us_is_counted_not_stored(client, aws, capsys):
+    body = {"hostTokenHash": token_hash(new_token()), "event": event_body(), "heardFrom": "guest", "from": "hn"}
+    out = client.ok("POST", "/api/events", body)
+    body = {"hostTokenHash": token_hash(new_token()), "event": event_body(), "heardFrom": "<b>", "from": "x" * 99}
+    client.ok("POST", "/api/events", body)
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()
+              if line.startswith("{") and '"party_hosted"' in line]
+    assert [(e["via"], e["heardFrom"], e["source"]) for e in events] == [("open", "guest", "hn"), ("open", "", "")]
+    stored = [i for i in aws["resource"].Table("santa-test").scan()["Items"] if i.get("slug") == out["slug"]]
+    assert stored and all("heardFrom" not in i and "from" not in i and "source" not in i for i in stored)
 
 
 def test_party_details_are_validated(client):

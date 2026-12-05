@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
@@ -20,8 +21,13 @@ from .limits import RateLimiter
 
 SLUG_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 HOUR = 3600
+DAY = 86400
 CREATE_TRIES = 30  # tries at hosting a party per IP per hour; mistakes in the form only count here
 WRONG_CODES = 5    # wrong invite codes per IP per hour, the limit that stops guessing
+OPEN_PER_IP = 3      # parties anyone can host without an invite code, per IP per day
+OPEN_PER_DAY = 300   # and for the whole site per day: a ceiling on bots and costs (invite codes skip both)
+HEARD_FROM = {"friend", "guest", "search", "social", "news", "other"}  # "How did you hear about us?" answers
+SOURCE_RE = re.compile(r"^[a-z0-9-]{1,24}$")  # ?from= on a link we posted, e.g. "hn" or "plus-ones"
 BACKSTOP_DAYS = 400  # item TTL safety net; the sweeper deletes a party 30 days after it
 SECRET_KEY = "the-unlit-candle"
 PUBLIC_FIELDS = ["title", "hostName", "where", "notes", "partyAt", "closeAt", "drawAt", "tz", "budget", "currency",
@@ -174,13 +180,21 @@ class EventService(Base):
         self.limiter.hit(f"create#{ip}", CREATE_TRIES, HOUR)
         if self.limiter.used(f"badcode#{ip}", HOUR) >= WRONG_CODES:
             raise self.limiter.refusal(HOUR, "Too many wrong invite codes.")
-        if not isinstance(body, dict) or set(body) - {"inviteCode", "hostTokenHash", "event"}:
+        if not isinstance(body, dict) or set(body) - {"inviteCode", "hostTokenHash", "event", "heardFrom", "from"}:
             raise bad("Unexpected request.")
-        code = S.invite_code(body.get("inviteCode"))
-        if not code:
+        typed = body.get("inviteCode")
+        code = S.invite_code(typed) if typed not in (None, "") else ""
+        if typed not in (None, "") and not code:
             raise self._wrong_code(ip, "That invite code doesn't work.")
         host_hash = S.token_hash(body.get("hostTokenHash"))
         details = S.validate_event(body.get("event"), self.now(), require_future_close=True)
+        if not code:  # open hosting: no code needed, within today's limits
+            again = self._replayed(host_hash)  # a retry of a party that was made doesn't count twice
+            if again:
+                return again
+            self.limiter.hit(f"open#{ip}", OPEN_PER_IP, DAY, "You've hosted a few parties today.")
+            self.limiter.hit("open#site", OPEN_PER_DAY, DAY,
+                             "The elves have set up lots of parties today. An invite code skips this limit.")
         eid = secrets.token_hex(8)
         slug = "".join(secrets.choice(SLUG_ALPHABET) for _ in range(10))
         ttl = int(self.clock()) + BACKSTOP_DAYS * 86400
@@ -193,6 +207,8 @@ class EventService(Base):
         ops = [
             self.db.op_update(f"INVITE#{sha(code)}", "INVITE", "SET uses = uses - :one",
                               values={":one": 1, ":z": 0}, cond="uses > :z"),
+        ] if code else []
+        ops += [
             self.db.op_put(meta, cond="attribute_not_exists(pk)"),
             self.db.op_put({"pk": f"SLUG#{slug}", "sk": "SLUG", "eid": eid, "ttl": ttl},
                            cond="attribute_not_exists(pk)"),
@@ -203,17 +219,26 @@ class EventService(Base):
             self.db.transact(ops)
         except ClientError as err:
             codes = cancel_codes(err)
-            if failed(codes, 3):  # a retry of a request that already worked
-                existing = self.db.get(f"TOKEN#{host_hash}", "TOKEN")
-                found = existing and existing.get("role") == "host" and self.db.get(ev(existing["eid"]), "META")
-                if found:
-                    return {"eventId": found["eid"], "slug": found["slug"], "replayed": True}
+            if failed(codes, len(ops) - 1):  # the host's link is taken: a retry of a request that already worked
+                again = self._replayed(host_hash)
+                if again:
+                    return again
                 raise ApiError(409, "token_taken", "Reload the page and try again.") from None
-            if failed(codes, 0):
+            if code and failed(codes, 0):
                 raise self._wrong_code(ip, "That invite code doesn't work, or it's used up.") from None
             raise
-        metrics.event("party_hosted", elvesDraw=bool(details.get("drawAt")), plusOnes=bool(details["allowFamily"]))
+        heard = body.get("heardFrom")
+        source = body.get("from")
+        metrics.event("party_hosted", elvesDraw=bool(details.get("drawAt")), plusOnes=bool(details["allowFamily"]),
+                      via="code" if code else "open", heardFrom=heard if heard in HEARD_FROM else "",
+                      source=source if isinstance(source, str) and SOURCE_RE.match(source) else "")
         return {"eventId": eid, "slug": slug}
+
+    def _replayed(self, host_hash: str) -> Optional[Dict[str, Any]]:
+        """The party this host link already made, if any."""
+        existing = self.db.get(f"TOKEN#{host_hash}", "TOKEN")
+        found = existing and existing.get("role") == "host" and self.db.get(ev(existing["eid"]), "META")
+        return {"eventId": found["eid"], "slug": found["slug"], "replayed": True} if found else None
 
     def by_slug(self, slug: str) -> Dict[str, Any]:
         item = self.db.get(f"SLUG#{slug}", "SLUG", consistent=False) if S.SLUG_RE.match(slug or "") else None
