@@ -1,0 +1,210 @@
+name: Auto-fix reported bugs
+# Hosts and co-hosts report problems on their page. Triage (backend/app/reports.py) queues real bugs with a brief
+# that holds nobody's words or details. This workflow fixes them one at a time with no human approval: a fix ships
+# only if it passes every check (scripts/autofix.py), and it's rolled back by itself if the site has trouble.
+# Off switch: set the repository variable AUTOFIX_ENABLED to anything but "on".
+#
+# Who can do what:
+#   take, fix, review   limited AWS role: the Claude key and the queue, nothing else
+#   check               no AWS at all: it runs the fixer's tests, which are untrusted code
+#   ship, finish        the "production" environment's role: deploy, watch, roll back, email. They never run
+#                       code the fixer wrote, and anything from a report reaches them only as an env variable.
+on:
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Do everything but push and deploy (to test the pipeline)
+        type: boolean
+        default: false
+
+concurrency:
+  group: autofix
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  AWS_REGION: us-east-1
+  STACK: owlery
+
+jobs:
+  take:
+    if: vars.AUTOFIX_ENABLED == 'on' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: read, id-token: write}
+    outputs:
+      rid: ${{ steps.take.outputs.rid }}
+      sk: ${{ steps.take.outputs.sk }}
+      title: ${{ steps.take.outputs.title }}
+      brief: ${{ steps.take.outputs.brief }}
+      base: ${{ steps.take.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: python -m pip install --quiet boto3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ vars.AUTOFIX_AGENT_ROLE_ARN }}", aws-region: us-east-1}
+      - id: take
+        run: python scripts/autofix.py take
+
+  fix:
+    needs: take
+    if: needs.take.outputs.rid != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: {contents: read, id-token: write}
+    outputs:
+      summary: ${{ steps.save.outputs.summary }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: "${{ needs.take.outputs.base }}"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: |
+          python -m pip install --quiet -r backend/requirements-dev.txt
+          npm install -g --silent @anthropic-ai/claude-code@latest
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ vars.AUTOFIX_AGENT_ROLE_ARN }}", aws-region: us-east-1}
+      - name: Write the fixer's instructions
+        env: {BRIEF: "${{ needs.take.outputs.brief }}"}
+        run: python scripts/autofix.py prompt
+      - name: Fix it (Claude Code)
+        run: |
+          KEY=$(aws ssm get-parameter --name /owlery/anthropic-key --with-decryption --query Parameter.Value --output text)
+          echo "::add-mask::$KEY"
+          # The fixer gets the Claude key and nothing else in its environment. Its output stays off the public log.
+          env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 ANTHROPIC_API_KEY="$KEY" CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+            claude -p "$(cat "$RUNNER_TEMP/prompt.txt")" --bare --model claude-opus-5-5 --max-turns 80 \
+              --permission-mode acceptEdits \
+              --allowedTools "Read,Edit,Write,Glob,Grep,Bash(python -m pytest *),Bash(node --test *)" \
+              --output-format text > "$RUNNER_TEMP/fixer.txt" 2>&1 || true
+          echo "The fixer finished."
+      - name: Save the change
+        id: save
+        env: {BASE: "${{ needs.take.outputs.base }}"}
+        run: |
+          mkdir -p "$RUNNER_TEMP/change"
+          git add -A
+          git diff --cached --binary "$BASE" > "$RUNNER_TEMP/change/change.patch"
+          SUMMARY=$(grep -E '^(FIXED|NOT_FIXABLE):' "$RUNNER_TEMP/fixer.txt" | tail -n 1 | tr -d '\r' | cut -c1-400)
+          if [ ! -s "$RUNNER_TEMP/change/change.patch" ] && [ "${SUMMARY#FIXED}" != "$SUMMARY" ]; then
+            SUMMARY="NOT_FIXABLE: the fixer said it fixed it but changed nothing"
+          fi
+          echo "summary=${SUMMARY:-NOT_FIXABLE: the fixer gave no answer}" >> "$GITHUB_OUTPUT"
+          echo "Change: $(wc -l < "$RUNNER_TEMP/change/change.patch") lines of diff."
+      - uses: actions/upload-artifact@v4
+        with: {name: change, path: "${{ runner.temp }}/change/", retention-days: 7}
+
+  check:
+    needs: [take, fix]
+    if: startsWith(needs.fix.outputs.summary, 'FIXED')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: "${{ needs.take.outputs.base }}"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: python -m pip install --quiet -r backend/requirements-dev.txt
+      - uses: actions/download-artifact@v4
+        with: {name: change, path: "${{ runner.temp }}/change"}
+      - run: python scripts/autofix.py check "$RUNNER_TEMP/change/change.patch"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: check-verdict, path: "${{ runner.temp }}/check.json", if-no-files-found: ignore, retention-days: 7}
+
+  review:
+    needs: [take, fix]
+    if: startsWith(needs.fix.outputs.summary, 'FIXED')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {contents: read, id-token: write}
+    outputs:
+      approve: ${{ steps.review.outputs.approve }}
+      patch_sha: ${{ steps.review.outputs.patch_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: "${{ needs.take.outputs.base }}"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: python -m pip install --quiet boto3 anthropic
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ vars.AUTOFIX_AGENT_ROLE_ARN }}", aws-region: us-east-1}
+      - uses: actions/download-artifact@v4
+        with: {name: change, path: "${{ runner.temp }}/change"}
+      - id: review
+        env: {TITLE: "${{ needs.take.outputs.title }}"}
+        run: python scripts/autofix.py review "$RUNNER_TEMP/change/change.patch"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: review-verdict, path: "${{ runner.temp }}/review.json", if-no-files-found: ignore, retention-days: 7}
+
+  ship:
+    needs: [take, fix, check, review]
+    if: needs.check.result == 'success' && needs.review.outputs.approve == 'yes'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions: {contents: write, id-token: write}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ needs.take.outputs.base }}", fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: python -m pip install --quiet boto3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ vars.AUTOFIX_DEPLOY_ROLE_ARN }}", aws-region: us-east-1, role-duration-seconds: 3600}
+      - uses: actions/download-artifact@v4
+        with: {name: change, path: "${{ runner.temp }}/change"}
+      - name: Ship, watch, roll back if needed
+        env:
+          RID: ${{ needs.take.outputs.rid }}
+          SK: ${{ needs.take.outputs.sk }}
+          TITLE: ${{ needs.take.outputs.title }}
+          PATCH_SHA: ${{ needs.review.outputs.patch_sha }}
+          FIX_SUMMARY: ${{ needs.fix.outputs.summary }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python scripts/autofix.py ship "$RUNNER_TEMP/change/change.patch"
+
+  finish:
+    needs: [take, fix, check, review, ship]
+    if: always() && needs.take.outputs.rid != ''
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: read, id-token: write}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: "${{ needs.take.outputs.base }}"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: python -m pip install --quiet boto3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ vars.AUTOFIX_DEPLOY_ROLE_ARN }}", aws-region: us-east-1}
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: {name: change, path: "${{ runner.temp }}/change"}
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: {pattern: "*-verdict", path: "${{ runner.temp }}/verdicts", merge-multiple: true}
+      - name: Settle it and tell the owner
+        env:
+          SK: ${{ needs.take.outputs.sk }}
+          TITLE: ${{ needs.take.outputs.title }}
+          FIX_SUMMARY: ${{ needs.fix.outputs.summary }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          APPROVE: ${{ needs.review.outputs.approve }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python scripts/autofix.py finish

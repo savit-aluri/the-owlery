@@ -29,10 +29,15 @@ Parameters:
     Type: String
     Default: ""
     Description: Where alarms and invite code requests are emailed (leave empty for none). Kept out of the code.
+  GitHubRepo:
+    Type: String
+    Default: savit-aluri/the-owlery
+    Description: owner/name of the GitHub repository whose auto-fix workflow may fix and deploy (empty for none).
 
 Conditions:
   HasDomain: !Not [!Equals [!Ref DomainName, ""]]
   HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+  HasGitHubRepo: !Not [!Equals [!Ref GitHubRepo, ""]]
 
 Globals:
   Function:
@@ -740,6 +745,106 @@ Resources:
             OriginRequestPolicyId: !Ref ApiOriginRequests
             ResponseHeadersPolicyId: !Ref SecurityHeaders
 
+  # ---------- the auto-fixer (.github/workflows/autofix.yml) ----------
+  # GitHub Actions signs in with short-lived OIDC tokens; no AWS keys live in GitHub. Two roles:
+  # - AutofixAgentRole, for jobs on main (finding a queued bug, running the AI fixer, the AI review): it can read
+  #   the Claude key and the queue, nothing else. Code the fixer writes could take it, and that's fine: it would
+  #   gain nothing it didn't already have.
+  # - AutofixDeployRole, only for jobs in the repo's "production" environment, which never run code the fixer
+  #   wrote: the AUTOFIX queue (nothing else in the table), the pages bucket, the two functions' code, alarms,
+  #   and the owner's email topic.
+  GitHubOidc:
+    Type: AWS::IAM::OIDCProvider
+    Condition: HasGitHubRepo
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      ThumbprintList: [6938fd4d98bab03faadb97b34396831e3780aea1, 1c58a3a8518e8759bf075b76b750d4f2df264fcd]
+
+  AutofixAgentRole:
+    Type: AWS::IAM::Role
+    Condition: HasGitHubRepo
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Federated: !Ref GitHubOidc}
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:ref:refs/heads/main"
+      Policies:
+        - PolicyName: read-claude-key
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow  # see what's queued; briefs hold no one's words or details
+                Action: [dynamodb:Query, dynamodb:GetItem]
+                Resource: !GetAtt Table.Arn
+                Condition:
+                  ForAllValues:StringEquals: {"dynamodb:LeadingKeys": [AUTOFIX]}
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref AWS::StackId
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${AnthropicKeyParam}"
+              - Effect: Allow
+                Action: kms:Decrypt
+                Resource: "*"
+                Condition:
+                  StringEquals: {"kms:ViaService": !Sub "ssm.${AWS::Region}.amazonaws.com"}
+
+  AutofixDeployRole:
+    Type: AWS::IAM::Role
+    Condition: HasGitHubRepo
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Federated: !Ref GitHubOidc}
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:environment:production"
+      Policies:
+        - PolicyName: fix-and-deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow  # the queue only: report text and party data are out of reach
+                Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource: !GetAtt Table.Arn
+                Condition:
+                  ForAllValues:StringEquals: {"dynamodb:LeadingKeys": [AUTOFIX]}
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt WebBucket.Arn
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${WebBucket.Arn}/*"
+              - Effect: Allow
+                Action: [cloudfront:CreateInvalidation, cloudfront:GetInvalidation]
+                Resource: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+              - Effect: Allow
+                Action: [lambda:GetFunction, lambda:GetFunctionConfiguration, lambda:UpdateFunctionCode]
+                Resource: [!GetAtt ApiFunction.Arn, !GetAtt SweepFunction.Arn]
+              - Effect: Allow
+                Action: cloudwatch:DescribeAlarms
+                Resource: "*"
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref RequestTopic
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref AWS::StackId
+
 Outputs:
   SiteUrl:
     Value: !If [HasDomain, !Sub "https://${DomainName}", !Sub "https://${Distribution.DomainName}"]
@@ -751,5 +856,17 @@ Outputs:
     Value: !Ref Table
   AlertTopicArn:
     Value: !Ref AlertTopic
+  OwnerTopicArn:
+    Value: !Ref RequestTopic
+  ApiFunctionName:
+    Value: !Ref ApiFunction
+  SweepFunctionName:
+    Value: !Ref SweepFunction
+  AutofixAgentRoleArn:
+    Condition: HasGitHubRepo
+    Value: !GetAtt AutofixAgentRole.Arn
+  AutofixDeployRoleArn:
+    Condition: HasGitHubRepo
+    Value: !GetAtt AutofixDeployRole.Arn
   DashboardUrl:
     Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/${Dashboard}"

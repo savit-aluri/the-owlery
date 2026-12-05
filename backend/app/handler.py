@@ -18,6 +18,7 @@ Routes (private links travel in the X-Santa-Link header, never in a URL):
   POST /api/host/plus-ones/{pid}/ideas    AI gift ideas for a +1 (host only)
   PUT  /api/host/guest-list               the host's guest list (host only)
   POST /api/host/people/{pid}/new-link    a new private link for a guest who lost theirs (host only)
+  POST /api/host/reports                  report a problem (host or co-host): sorted by Claude, bugs queued
 """
 from __future__ import annotations
 
@@ -40,6 +41,7 @@ from .draw import DrawService
 from .errors import ApiError
 from .ideas import GiftIdeas
 from .limits import RateLimiter
+from .reports import ProblemReports
 from .seal import Sealer
 from .services import Auth, EventService, GuestService, HostService
 
@@ -76,6 +78,7 @@ class App:
         self.guests = GuestService(settings, db, limiter, auth, self.events, draws, GiftIdeas(settings, db, ssm), clock)
         self.host = HostService(settings, db, limiter, auth, self.events, draws, self.guests.ideas, clock)
         self.asks = InviteRequests(settings, db, limiter, sns, clock)
+        self.reports = ProblemReports(settings, db, limiter, self.guests.ideas._anthropic, sns, clock)
         self.routes: List[Tuple[str, "re.Pattern[str]", Callable[..., Any]]] = [
             ("GET", re.compile(r"^/api/events/([a-z2-9]{10})$"), lambda r, slug: self.events.public(slug)),
             ("POST", re.compile(r"^/api/events$"), lambda r: self.events.create(r.json(), r.ip)),
@@ -106,6 +109,8 @@ class App:
             ("PUT", re.compile(r"^/api/host/guest-list$"), lambda r: self.host.guest_list(r.token(), r.json())),
             ("POST", re.compile(r"^/api/host/people/([0-9a-f]{12})/new-link$"),
              lambda r, pid: self.host.new_link(r.token(), pid, r.json())),
+            ("POST", re.compile(r"^/api/host/reports$"),
+             lambda r: self.reports.report(*self.host.who(r.token()), r.json())),
         ]
 
     def __call__(self, event: Dict[str, Any]) -> Dict[str, Any]:

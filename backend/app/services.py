@@ -615,6 +615,10 @@ class HostService(Base):
             raise HOST_ONLY
         return tok, meta
 
+    def who(self, token: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        """The host's or a co-host's link and their party, for pages that only need to know who's asking."""
+        return self._auth(token, collaborator_ok=True)
+
     def view(self, token: str) -> Dict[str, Any]:
         tok, meta = self._auth(token, collaborator_ok=True)
         return self._view(meta, tok["role"])

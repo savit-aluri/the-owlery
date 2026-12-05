@@ -179,6 +179,9 @@ Host only. Unseals every pair (each one a KMS call, recorded in CloudTrail), so 
 ```
 `409 not_drawn` before the draw.
 
+### `POST /host/reports`
+Host or collaborator. Report a problem: `{"text": "...", "context": {"page", "ua", "tz", "lang", "screen", "errors": [up to 5]}}` → `{"kind": "bug|how_to|feature|not_a_problem|unsorted", "reply": "...", "queued": true}`. Claude sorts it and writes the reply; a bug is queued for the auto-fixer with a brief that holds nobody's words or details (`AUTOFIX` partition). The report is kept 30 days and emailed to the owner. `unsorted` means the AI call failed or the monthly AI cap is used up: it's still stored and emailed. Text up to 1,500 characters. 5 a day per party, 30 a day for the site (`429 slow_down`). Guests can't report (`401`).
+
 ### `POST /host/plus-ones/{pid}/ideas`
 Host only. AI gift ideas for a +1, from the relation and the "what do they like?" line. `{"fresh": false}` → `{"ideas": [...], "left": 2}`, cached like a Santa's.
 `404 no_person` if it isn't a +1 who is waiting or in; `403 no_consent` if the guest who brought them didn't opt in. 30 asks an hour per party.

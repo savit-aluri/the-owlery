@@ -1,6 +1,6 @@
 // A guest's private page: where they stand, who they're shopping for, AI ideas, their socks
 // for the elves, editing their answers, and one candle in the sky that isn't lit.
-import {$, api, burst, day, esc, fragment, freeElves, money, reduce, remember, SOCK, setup, shake, sockLine, toast, when} from './common.js';
+import {$, api, at, burst, hostVerb, day, esc, fragment, freeElves, money, reduce, remember, SOCK, setup, shake, sockLine, toast, when} from './common.js';
 import {avoidHtml, pairsHtml, pensieveView, promptsHtml, readProfile, relHtml, shopsHtml, slidersHtml} from './letter.js';
 
 const candle = setup({unlit: true});
@@ -35,7 +35,7 @@ function render() {
   remember({kind: 'guest', slug: ev.slug, title: ev.title, name: me.name, url: location.href});
   $('kicker').textContent = `${me.name}'s page`;
   $('title').textContent = ev.title;
-  $('facts').innerHTML = [`Gift night: ${when(ev.partyAt, ev.tz)}`, `At ${ev.where}`, `Gifts up to ${money(ev.budget, ev.currency)}`]
+  $('facts').innerHTML = [`Event: ${at(ev.partyAt, ev.tz)}`, `At ${ev.where}`, `Gifts up to ${money(ev.budget, ev.currency)}`]
     .map(f => `<li>${esc(f)}</li>`).join('') + (ev.notes ? `<li>${esc(ev.notes)}</li>` : '');
   $('app').hidden = false;
   renderStatus();
@@ -50,7 +50,7 @@ const drawLine = ev => ev.drawAt
 function renderStatus() {
   const ev = data.event, me = data.me;
   const fam = me.family.filter(f => f.status === 'APPROVED' || f.status === 'PENDING');
-  const famLine = fam.length ? `<p>Your +1s coming along (not in the draw: ${esc(ev.hostName)} gets them a gift): ${fam.map(f => `${esc(f.name)}${f.rel ? ` (${esc(f.rel.toLowerCase())})` : ''}`).join(', ')}.</p>` : '';
+  const famLine = fam.length ? `<p>Your +1s coming along (not in the draw: ${esc(ev.hostName)} ${hostVerb(ev.hostName, 'gets', 'get')} them a gift): ${fam.map(f => `${esc(f.name)}${f.rel ? ` (${esc(f.rel.toLowerCase())})` : ''}`).join(', ')}.</p>` : '';
   let h, p;
   if (me.status === 'PENDING') {
     h = `Your letter is with ${esc(ev.hostName)}`;
@@ -224,7 +224,7 @@ function showPrize(found) {
   modal.setAttribute('aria-labelledby', 'prize-h');
   modal.innerHTML = `<div class="parch"><h2 id="prize-h" tabindex="-1">You lit the unlit candle</h2>
     <p>${found.rank === 1 ? "You're the first to find it!" : `You're the ${ordinal(found.rank)} to find it.`}</p>
-    <div class="prize">${found.prize ? esc(found.prize) : `${esc(ev.hostName)} hasn't named a prize yet. Tell them you found it!`}</div>
+    <div class="prize">${found.prize ? esc(found.prize) : `${esc(ev.hostName)} ${hostVerb(ev.hostName, "hasn't", "haven't")} named a prize yet. Tell them you found it!`}</div>
     <p>${esc(ev.hostName)} can see who found it, and in what order. Keep the hiding place to yourself.</p>
     <p class="btns"><button type="button" class="btn next" data-close>Back to my page</button></p></div>`;
   document.body.appendChild(modal);

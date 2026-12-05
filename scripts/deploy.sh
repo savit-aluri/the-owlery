@@ -5,6 +5,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The auto-fixer pushes fixes to main and deploys them. Deploying an older checkout would quietly undo them,
+# so stop if GitHub has commits this checkout doesn't.
+if git rev-parse --git-dir >/dev/null 2>&1 && git fetch --quiet origin main 2>/dev/null; then
+  if [ -n "$(git rev-list HEAD..origin/main)" ]; then
+    echo "GitHub has commits this checkout doesn't (maybe an auto-fix). Run: git pull, then deploy again." >&2
+    exit 1
+  fi
+fi
+
 STACK="${STACK:-owlery}"
 REGION="${AWS_REGION:-us-east-1}"
 AI_MODEL="${AI_MODEL:-claude-opus-5-5}"
@@ -57,10 +66,8 @@ if [ ! -f web/assets/fonts/magic-school.ttf ]; then
   echo "    (No web/assets/fonts/magic-school.ttf: headings fall back to Cormorant Garamond.)"
 fi
 
-echo "==> Filling in the site's address ($SITE) for search engines and link previews"
-rm -rf build/web && cp -R web build/web
-find build/web \( -name '*.html' -o -name '*.xml' -o -name '*.txt' \) -exec sed -i.bak "s#__SITE__#$SITE#g" {} +
-find build/web -name '*.bak' -delete
+echo "==> Building the pages"
+scripts/build_web.sh "$SITE"
 
 echo "==> Uploading pages to $BUCKET"
 aws s3 sync build/web/ "s3://$BUCKET/" --delete --region "$REGION" --exclude ".DS_Store" --exclude "*/.DS_Store" \

@@ -139,6 +139,15 @@
 <p class="muted small">Each guest's page hides one candle that isn't lit. Light it, and it reveals your prize.</p>
 <ol class="mine" id="finders"></ol>
 </section>
+
+<form class="parch card" id="report-card" style="--i:10" novalidate autocomplete="off" aria-labelledby="report-h">
+<h2 id="report-h">Something not working?</h2>
+<p class="muted small">Tell the elves what happened. They sort it straight away: a question gets its answer here, and a real bug goes to be fixed and checked. The site's owner sees every report.</p>
+<div class="f"><label class="lab" for="report-text">What went wrong?</label><textarea id="report-text" maxlength="1500" rows="4" placeholder="I changed the time to 6 pm and pressed Save, but it still says 5 pm."></textarea><span class="hint">Your browser, time zone and any errors on this page go with it, so leave out private details. Never paste a private link.</span></div>
+<p class="err" id="report-err" aria-live="polite"></p>
+<p class="okline" id="report-out" aria-live="polite" hidden></p>
+<button type="submit" class="btn next">Send to the elves</button>
+</form>
 </div>
 </div>
 

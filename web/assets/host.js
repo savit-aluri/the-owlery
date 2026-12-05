@@ -2,7 +2,7 @@
 // see who has whom, the +1 shopping list, the socks and the collaborators.
 // A collaborator opens the same page with their own link and sees less: the API leaves out
 // everything they can't use, and this script hides the empty sections.
-import {$, api, burst, copy, esc, fragment, freeElves, money, newLink, remember, SOCK, setup, sha256hex, shake, siteUrl, sockLine, toast, toLocalInput, toUtc, when, day, zoneName} from './common.js';
+import {$, api, browserZone, burst, copy, esc, fragment, freeElves, money, newLink, remember, SOCK, setup, sha256hex, shake, siteUrl, sockLine, toast, toLocalInput, toUtc, when, at, hostVerb, zoneName} from './common.js';
 
 setup({candles: 18});
 const link = fragment();
@@ -37,7 +37,7 @@ function render() {
   remember({kind: host ? 'host' : 'co-host', slug: ev.slug, title: ev.title, url: location.href});
   $('kicker').textContent = kind;
   $('title').textContent = ev.title;
-  $('facts').innerHTML = [`Gift night: ${when(ev.partyAt, ev.tz)}`, `At ${ev.where}`, `Gifts up to ${money(ev.budget, ev.currency)}`]
+  $('facts').innerHTML = [`Event: ${at(ev.partyAt, ev.tz)}`, `At ${ev.where}`, `Gifts up to ${money(ev.budget, ev.currency)}`]
     .map(f => `<li>${esc(f)}</li>`).join('');
   for (const el of document.querySelectorAll('.host-only')) el.hidden = !host;
   $('keynote').textContent = host
@@ -108,7 +108,7 @@ function renderDraw() {
     state = 'Sign-ups are closed';
     help = c.waiting
       ? `${c.waiting} ${c.waiting === 1 ? 'guest is' : 'guests are'} still waiting. Let them in or turn them away first: waiting guests aren't drawn.`
-      : `Everyone is sorted.${host ? ' Cast the spell when you like.' : ` ${esc(ev.hostName)} draws names next.`}`;
+      : `Everyone is sorted.${host ? ' Cast the spell when you like.' : ` ${esc(ev.hostName)} ${hostVerb(ev.hostName, 'draws', 'draw')} names next.`}`;
     if (d.autoDrawTried) {
       help += ` <b>The elves tried to draw on ${esc(when(ev.drawAt, ev.tz))} but couldn't${d.autoDrawError ? `: ${esc(d.autoDrawError)}` : '.'}</b>${host ? ' Fix that, then cast the spell yourself.' : ''}`;
     } else if (ev.drawAt) {
@@ -119,7 +119,7 @@ function renderDraw() {
     const late = c.inn - d.drawnCount;
     state = 'The elves have drawn';
     help = `${d.drawnCount} guests drawn on ${esc(when(d.drawnAt, ev.tz))}. Everyone can see their giftee on their own page.${host ? ' Only you can see who has whom.' : ''}`;
-    if (late > 0) help += ` <b>${late} ${late === 1 ? 'guest was' : 'guests were'} let in after the draw.</b> ${host ? 'Redraw to include them.' : `${esc(ev.hostName)} needs to redraw to include them.`}`;
+    if (late > 0) help += ` <b>${late} ${late === 1 ? 'guest was' : 'guests were'} let in after the draw.</b> ${host ? 'Redraw to include them.' : `${esc(ev.hostName)} ${hostVerb(ev.hostName, 'needs', 'need')} to redraw to include them.`}`;
     btns = btn('redraw', 'Redraw: everyone gets a new giftee', late > 0 ? 'next' : 'danger');
   }
   $('drawstate').textContent = state;
@@ -398,16 +398,15 @@ const store = {
 
 function draftInvite() {
   const ev = view.event, msg = (store.get(msgKey()) || '').trim();
-  const at = iso => `${day(iso, ev.tz)} at ${when(iso, ev.tz, {weekday: undefined, day: undefined, month: undefined})}`;
-  const from = /&|,|\band\b/i.test(ev.hostName) ? 'the hosts' : 'the host';
+  const from = hostVerb(ev.hostName, 'the host', 'the hosts');
   return [
     `You're invited to ${ev.title}, a Secret Santa hosted by ${ev.hostName}.${msg ? ` Message from ${from}:` : ''}`,
     ...(msg ? ['', msg] : []),
     '',
-    `Event: ${at(ev.partyAt)}`,
+    `Event: ${at(ev.partyAt, ev.tz)}`,
     `Where: ${ev.where}`,
     `Gifts up to ${money(ev.budget, ev.currency)}`,
-    `Sign up by ${at(ev.closeAt)}`,
+    `Sign up by ${at(ev.closeAt, ev.tz)}`,
     '',
     ev.listOnly ? 'Find your name and fill in a short letter:' : 'Fill in a short letter to join:',
   ].join('\n');
@@ -489,6 +488,31 @@ $('details').addEventListener('submit', async e => {
     render();
     toast('Saved');
   } catch (ex) { shake(err, ex.message); }
+});
+
+// ---------- reporting a problem ----------
+// Errors on this page go along with a report (the last five, without any link).
+const pageErrors = [];
+const noteError = msg => { if (msg) { pageErrors.push(String(msg).replace(/#[\w-]{20,}/g, '#…').slice(0, 300)); pageErrors.splice(0, pageErrors.length - 5); } };
+window.addEventListener('error', e => noteError(e.message));
+window.addEventListener('unhandledrejection', e => noteError(e.reason && (e.reason.message || e.reason)));
+
+$('report-card').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = $('report-err'), out = $('report-out'), button = $('report-card').querySelector('button');
+  const text = $('report-text').value.trim();
+  if (!text) { shake(err, 'Say what went wrong first.'); return; }
+  button.disabled = true;
+  try {
+    const context = {page: isHost() ? 'host page' : 'co-host page', ua: navigator.userAgent, tz: browserZone(),
+                     lang: navigator.language, screen: `${screen.width}x${screen.height}`, errors: pageErrors.slice()};
+    const res = await call('POST', '/host/reports', {text: text.replace(/https?:\/\/\S*#\S+/g, '[link removed]'), context});
+    err.textContent = '';
+    out.textContent = res.queued ? `${res.reply} You'll see the fix here once it has passed its checks.` : res.reply;
+    out.hidden = false;
+    $('report-text').value = '';
+  } catch (ex) { shake(err, ex.message); }
+  finally { button.disabled = false; }
 });
 
 // ---------- the secret ----------

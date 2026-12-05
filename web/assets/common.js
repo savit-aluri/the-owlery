@@ -81,6 +81,12 @@ export function when(iso, tz, opts = {}) {
   catch { return new Intl.DateTimeFormat(undefined, fmt).format(new Date(iso)); }
 }
 export const day = (iso, tz) => when(iso, tz, {hour: undefined, minute: undefined});
+// A host name like "Sam & Alex" is more than one person, and the verbs follow: "Sam is hosting",
+// "Sam & Alex are hosting". hostVerb(name, 'is', 'are').
+export const manyHosts = name => /&|\+|,|\band\b/i.test(name || '');
+export const hostVerb = (name, one, many) => manyHosts(name) ? many : one;
+// "Thu, Dec 24 at 5:00 PM": how the party's event time reads on every page and in the invitation.
+export const at = (iso, tz) => `${day(iso, tz)} at ${when(iso, tz, {weekday: undefined, day: undefined, month: undefined})}`;
 // <input type="datetime-local"> holds a wall-clock time with no zone; the API wants UTC. Pass the
 // party's time zone so everyone edits party time, wherever they are; leave it out for this browser's zone.
 function wallClock(ms, tz) {

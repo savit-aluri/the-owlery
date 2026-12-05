@@ -27,7 +27,7 @@ EventBridge, every 15 min ──► Lambda "sweep": closes sign-ups at the deadl
                                               deletes parties 30 days after gift night
 ```
 
-One origin for pages and API, so no CORS. CloudFront adds a secret `X-Origin-Verify` header (the stack's UUID); the Lambda refuses requests without it, so the raw API Gateway address is useless on its own. Everything is in `template.yaml` (AWS SAM). `scripts/deploy.sh` fills the site's address into the pages' search and preview tags (`__SITE__`) before uploading them.
+One origin for pages and API, so no CORS. CloudFront adds a secret `X-Origin-Verify` header (the stack's UUID); the Lambda refuses requests without it, so the raw API Gateway address is useless on its own. Everything is in `template.yaml` (AWS SAM). `scripts/deploy.sh` fills the site's address into the pages' search and preview tags (`__SITE__`) before uploading them. It also stamps each deploy onto script and stylesheet addresses (`assets/join.js?v=<deploy time>`, and the same on every `import`). Browsers keep files for 5 minutes, so without the stamp a page opened just before a deploy could load a new script next to an old cached one that lacks what it needs, and show nothing.
 
 ## Who is who: private links, not accounts
 
@@ -160,9 +160,28 @@ Three sources, one CloudWatch dashboard (`owlery`, linked from the stack's `Dash
 
 Page views are GETs of `/` or an `.html` page answered 2xx/3xx, minus browsers that name themselves as bots or link previewers (WhatsApp, Slack and others fetch a page to draw a preview). The dashboard's log widgets are Logs Insights queries, so there are no custom metrics to pay for; each refresh scans a few MB.
 
+## Problem reports and the auto-fixer
+
+Hosts and co-hosts report problems from their page (`POST /api/host/reports`). Claude triages each one with a short guide to how the site is meant to work: a bug, a how-to, a feature request, or not a problem. The reporter sees its reply at once. Only a bug is queued, and only with a `fix_brief` that triage writes without names, addresses or anyone's words. A report asking for new abilities, data exports or different access rules is a feature, never a bug. The report itself stays in the table (30 days) and the owner's inbox.
+
+`.github/workflows/autofix.yml` runs every 30 minutes and takes at most 3 bugs a day, one at a time. No person approves a fix. Instead:
+
+| Job | Can reach | Does |
+|---|---|---|
+| take | the Claude key and the AUTOFIX queue (role `AutofixAgentRole`) | finds the oldest queued bug |
+| fix | the same | Claude Code (`claude -p --bare`, edits and the two test runners only) writes a failing test and the fix |
+| check | no AWS, read-only repo | allowed files only (`web/` pages and scripts, `backend/app/`, tests, docs; never the stack, scripts, workflows, dependencies or test fixtures), at most 400 lines, no deletions, no network calls, code from strings, secrets or other risky code; then the new test must fail on the old code and every test must pass with the fix |
+| review | the Claude key | a second Claude reads only the diff and approves it or not: no data exposure, nothing loosened, nothing beyond the bug |
+| ship | the "production" environment (`AutofixDeployRole`: the queue, the pages bucket, the two functions' code, alarms, the owner's email) | commits as "Owlery auto-fixer", pushes to main, deploys (pages with `scripts/build_web.sh`, functions with `update-function-code`), then watches for 15 minutes: any new alarm or two failed site checks rolls the pages and functions back and reverts the commit |
+| finish | the same | marks the bug and emails the owner when a fix isn't shipped (with the change attached) |
+
+The jobs that run code the fixer wrote (fix, check) can only reach what the fixer already had. The jobs that can deploy never run that code, and text from a report reaches them only through environment variables. GitHub signs in to AWS with OIDC: no AWS keys live in GitHub, and only jobs in the `production` environment, which is limited to `main`, can take the deploy role. `scripts/deploy.sh` refuses to deploy from a checkout that's behind GitHub, so a manual deploy can't quietly undo an auto-fix. What's left is a cleverly worded report steering the fixer into a harmful change that passes every check; the file limits, the risky-code scan and a reviewer that never sees the report make that hard, not impossible.
+
+Off switch: the repository variable `AUTOFIX_ENABLED` (anything but `on`). Dry run: start the workflow by hand with "dry run" ticked; it does everything but push and deploy.
+
 ## Costs
 
-About $1/month for the KMS key, plus $2/month for the toll-free number once SMS alerts are on. Logs, the dashboard (one of three free), the alarms (five of ten free) and alert emails stay in free tiers or cost cents at this size; everything else sits inside AWS free tiers at this size. Claude is pay-per-ask: about $0.01 to $0.03 an ask on Opus 5.5, much less on Haiku 5.5. Details in the README.
+About $1/month for the KMS key, plus $2/month for the toll-free number once SMS alerts are on. Logs, the dashboard (one of three free), the alarms (five of ten free) and alert emails stay in free tiers or cost cents at this size; everything else sits inside AWS free tiers at this size. Claude is pay-per-ask: about $0.01 to $0.03 an ask on Opus 5.5, much less on Haiku 5.5. Each problem report costs one triage call (counted in the same monthly AI cap); each auto-fix try is a Claude Code run plus one review, capped at 3 tries a day. GitHub Actions is free for a public repository. Details in the README.
 
 ## Alternatives considered
 

@@ -21,3 +21,6 @@ mockups/fonts/
 
 # load test state (party id only)
 loadtest/.last-run.json
+
+# Node (browser-code tests need none, but keep a stray install out)
+node_modules/

@@ -1,5 +1,5 @@
 // The join page: a five-step letter, sealed and carried off by an owl.
-import {$, api, burst, copy, day, esc, flyOwl, fragment, money, newLink, reduce, remember, saved, sealSvg, setup, sha256hex, shake, siteUrl, when} from './common.js';
+import {$, api, at, burst, hostVerb, copy, day, esc, flyOwl, fragment, money, newLink, reduce, remember, saved, sealSvg, setup, sha256hex, shake, siteUrl, when} from './common.js';
 import {answered, avoidHtml, howHtml, pairsHtml, promptsHtml, readProfile, relHtml, shopsHtml, slidersHtml, total} from './letter.js';
 
 setup();
@@ -18,7 +18,7 @@ function timeline(ev) {
   const steps = [
     ['Now', 'Send your letter', ev.listOnly ? 'Pick your name and fill in your Pensieve. About five minutes.' : 'Ask to join and fill in your Pensieve. About five minutes.'],
     ev.listOnly ? ['Straight away', "You're in", `You're on ${ev.hostName}'s list. You get a private link: keep it, it's your key.`]
-      : ['Soon after', `${ev.hostName} lets you in`, "You get a private link. Keep it: it's your key."],
+      : ['Soon after', `${ev.hostName} ${hostVerb(ev.hostName, 'lets', 'let')} you in`, "You get a private link. Keep it: it's your key."],
     [day(ev.drawAt || ev.closeAt, ev.tz), 'The elves draw', 'Sign-ups close and every guest gets one giftee at random. Only the host can see who has whom.'],
     ['Until gift night', 'Find your gift', `Open your link to read your giftee's Pensieve, with AI gift ideas if they said yes. Up to ${money(ev.budget, ev.currency)}.`],
     [day(ev.partyAt, ev.tz), 'Gift night', 'Bring your gift and swap.'],
@@ -38,9 +38,9 @@ async function main() {
   const {event: ev, schema, guestList} = data;
   document.title = `${ev.title} · The Owlery`;
   $('title').textContent = ev.title;
-  $('intro').textContent = `${ev.hostName} is hosting a Secret Santa. Fill in a short letter to join; the house-elves do the rest.`;
+  $('intro').textContent = `${ev.hostName} ${hostVerb(ev.hostName, 'is', 'are')} hosting a Secret Santa. Fill in a short letter to join; the house-elves do the rest.`;
   $('facts').innerHTML = [
-    `Gift night: ${when(ev.partyAt, ev.tz)}`, `At ${ev.where}`, `Gifts up to ${money(ev.budget, ev.currency)}`,
+    `Event: ${at(ev.partyAt, ev.tz)}`, `At ${ev.where}`, `Gifts up to ${money(ev.budget, ev.currency)}`,
     `Sign-ups close ${when(ev.closeAt, ev.tz)}`, ...(ev.drawAt ? [`Names drawn ${when(ev.drawAt, ev.tz)}`] : []),
   ].map(f => `<li>${esc(f)}</li>`).join('') + (ev.notes ? `<li>${esc(ev.notes)}</li>` : '');
   timeline(ev);
@@ -49,7 +49,7 @@ async function main() {
 
   const mine = saved().find(s => s.kind === 'guest' && s.slug === slug);
   if (ev.status !== 'OPEN') {
-    notice('Sign-ups have closed', `${ev.hostName} has closed sign-ups for this party.`,
+    notice('Sign-ups have closed', `${ev.hostName} ${hostVerb(ev.hostName, 'has', 'have')} closed sign-ups for this party.`,
       mine ? `<a href="${esc(mine.url)}">Open your page</a>` : 'If you already sent a letter, open the private link you got when you sent it.');
     return;
   }

@@ -37,6 +37,7 @@ Hosting needs an invite code. Anyone can ask for one on `ask.html` (linked from 
 | Change the notes for guests and the dates (gift night, sign-ups close, the elves' draw) | ✓ | ✓ | |
 | Change the name, place, budget, currency and +1s; set the secret prize, see who found it | ✓ | | |
 | Add or remove collaborators | ✓ | | |
+| Report a problem to the elves | ✓ | ✓ | |
 | See their own giftee and that giftee's answers | | | ✓ |
 | Tick "Found a gift" and "Wrapped it" | | | ✓ |
 | Ask for AI gift ideas for their giftee (if the giftee opted in) | | | ✓ |
@@ -67,6 +68,8 @@ Nobody else sees a guest's answers: not the host, not collaborators, not other g
 **The draw time.** The host can pick when the elves draw (suggested: 10 December, 7 pm), after sign-ups close and before the party. At that time (within 15 minutes) the elves draw the guests who are in; waiting guests aren't drawn. They try once: if the draw can't work (fewer than 3 guests, too many blocks), the host page says why and the host draws by hand. Drawing by hand earlier is fine; the elves then leave it alone. A new draw time gets a new try. No draw time: the host draws by hand.
 
 **The invitation.** The host page drafts a message from the party's name, date, place, budget and sign-up deadline. The host (or a co-host) can rewrite any of it in the box; the guest link is added at the end when they share it to a chat app or copy it. Edits are kept in that browser. If the party details change after an edit, the page says so and offers to start again from the details.
+
+**Reporting a problem.** At the bottom of the host page, the host or a co-host can tell the elves what went wrong. Their browser, time zone and the page's recent errors go with it, never a private link. Claude sorts it at once and the answer shows on the page: a how-to question gets told where to click; a feature request is noted; a real bug is queued for the auto-fixer, which fixes it with no one approving by hand, as long as the fix passes every check (see DESIGN.md). The site's owner gets an email for every report and for every fix that ships, is rolled back or is turned down. Reports are deleted after 30 days.
 
 **Lost links.** A guest's private link is the only key to their page. If they lose it, the host presses "New link" next to their name and sends them the new one; the old link stops working at once.
 

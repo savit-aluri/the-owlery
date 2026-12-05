@@ -91,6 +91,20 @@ It asks for the key without echoing it and stores it in SSM Parameter Store as a
 
 The default model is Claude Opus 5.5. To spend about 1/40th as much, deploy with `AI_MODEL=claude-haiku-5-5 scripts/deploy.sh`. Refusal fallbacks are switched on (`fallbacks: "default"`), so if the model declines a request, the API retries it on a fallback model inside the same call.
 
+### Let the elves fix reported bugs (optional)
+
+Hosts and co-hosts can report a problem from their page. Claude answers questions on the spot, and a real bug can be fixed, checked and deployed by itself, with no one approving (see [DESIGN.md](docs/DESIGN.md#problem-reports-and-the-auto-fixer) for the checks and the rollback). It needs the AI key above and a GitHub repository. After a deploy (which creates two narrow AWS roles that GitHub signs in to, with no keys stored in GitHub):
+
+```bash
+gh api -X PUT "repos/OWNER/REPO/environments/production" --input - <<< '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}'
+gh api -X POST "repos/OWNER/REPO/environments/production/deployment-branch-policies" -f name=main -f type=branch
+gh variable set AUTOFIX_AGENT_ROLE_ARN --body "$(aws cloudformation describe-stacks --stack-name owlery --query "Stacks[0].Outputs[?OutputKey=='AutofixAgentRoleArn'].OutputValue" --output text)"
+gh variable set AUTOFIX_DEPLOY_ROLE_ARN --body "$(aws cloudformation describe-stacks --stack-name owlery --query "Stacks[0].Outputs[?OutputKey=='AutofixDeployRoleArn'].OutputValue" --output text)"
+gh variable set AUTOFIX_ENABLED --body on
+```
+
+Deploy with `GitHubRepo=OWNER/REPO` if your repository isn't this one. To stop it: `gh variable set AUTOFIX_ENABLED --body off`. You get an email for every report and every fix shipped, rolled back or turned down. After an auto-fix, `git pull` before you deploy by hand: `scripts/deploy.sh` stops if your checkout is behind.
+
 ### The heading font (optional)
 
 Headings use **Magic School** by FontMesa when it's there, and Cormorant Garamond otherwise. Download it yourself from 1001fonts, check its licence covers use on a website, and save it as `web/assets/fonts/magic-school.ttf`. It's in `.gitignore` so it never goes to GitHub.
