@@ -46,8 +46,9 @@ function render() {
     : `This page's own address is your co-host key from ${ev.hostName}. Bookmark it, and don't share it.`;
   $('app').hidden = false;
   keepCard($('keep-card'), location.href, ev.title, host ? 'Keep your host link' : 'Keep your co-host link', host
-    ? "This page's address is the only key to your party, and we can't send it again. Send it to yourself so it's safe."
+    ? "This page's address is the key to your party, and we can't send it again. Send it to yourself so it's safe."
     : `This page's address is your co-host key. Send it to yourself so it's easy to find. If you lose it, ask ${ev.hostName} for a new one.`);
+  renderHostCode();
   const joinUrl = `${siteUrl('join.html')}#${ev.slug}`;
   $('joinlink').value = joinUrl;
   $('preview').href = joinUrl;
@@ -85,6 +86,47 @@ async function verify() {
 // ---------- the draw ----------
 const guests = () => view.people.filter(p => p.kind === 'guest');
 const plusOnes = () => view.people.filter(p => p.kind === 'family');
+
+// The host's 6-digit code gets the host page back from any browser. Parties made before codes have none yet.
+function renderHostCode(change = false) {
+  const card = $('hostcode-card'), host = isHost();
+  $('hostcode-line').hidden = !host || !view.hasCode || !card.hidden;
+  if (!host) { card.hidden = true; return; }
+  if (card.dataset.open) return;  // keep what they're typing when the page redraws
+  if (view.hasCode && !change) { card.hidden = true; return; }
+  card.dataset.open = '1';
+  card.innerHTML = `<h2 id="hostcode-h" tabindex="-1">${view.hasCode ? 'Change your host code' : 'Pick a 6-digit host code'}</h2>
+    <p>If you ever lose this page's link, open your guest link, tap "Lost your link? Find my page", then "I'm the host", and this code brings your party back. Keep it to yourself.</p>
+    <div class="f"><label class="lab" for="hostcode-new">Your host code</label><input type="text" id="hostcode-new" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="000000"><span class="hint">6 digits you'll remember, but not your bank PIN.</span></div>
+    <p class="err" id="hostcode-err" aria-live="polite"></p>
+    <p class="btns"><button type="button" class="btn next sm" id="hostcode-save">Save my host code</button>${view.hasCode ? '<button type="button" class="btn back sm" id="hostcode-cancel">Cancel</button>' : ''}</p>`;
+  card.hidden = false;
+  $('hostcode-line').hidden = true;
+}
+const closeHostCode = () => { const card = $('hostcode-card'); card.hidden = true; delete card.dataset.open; renderHostCode(); };
+$('hostcode-change').addEventListener('click', () => {
+  renderHostCode(true);
+  $('hostcode-card').scrollIntoView({behavior: 'smooth', block: 'start'});
+  $('hostcode-h').focus({preventScroll: true});
+});
+let savingHostCode = false;
+const saveHostCode = async () => {
+  const code = $('hostcode-new').value.trim(), err = $('hostcode-err');
+  if (!/^[0-9]{6}$/.test(code)) { shake(err, 'Your host code is 6 digits.'); $('hostcode-new').focus(); return; }
+  if (savingHostCode) return;
+  savingHostCode = true;
+  try {
+    await call('PUT', '/host/code', {code});
+    view.hasCode = true;
+    closeHostCode();
+    toast('Saved. This code gets your party back if you lose the link.');
+  } catch (ex) { shake(err, ex.message); } finally { savingHostCode = false; }
+};
+$('hostcode-card').addEventListener('click', e => {
+  if (e.target.closest('#hostcode-save')) saveHostCode();
+  if (e.target.closest('#hostcode-cancel')) closeHostCode();
+});
+$('hostcode-card').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'hostcode-new') { e.preventDefault(); saveHostCode(); } });
 
 function counts() {
   const g = guests();

@@ -6,6 +6,7 @@ Routes (private links travel in the X-Santa-Link header, never in a URL):
   POST /api/invite-requests               ask the site's owner for an invite code
   POST /api/events/{slug}/join            send your letter (with an optional 4-digit code)
   POST /api/events/{slug}/find            your name and code: a new private link to your page, from any browser
+  POST /api/events/{slug}/find-host       the host's 6-digit code: a new host link, from any browser
   GET  /api/me        PUT /api/me         your page; edit your answers
   PUT  /api/me/code                       pick or change your 4-digit code
   POST /api/me/ideas                      AI gift ideas for your giftee
@@ -19,6 +20,7 @@ Routes (private links travel in the X-Santa-Link header, never in a URL):
   POST /api/host/collaborators            add one   POST /api/host/collaborators/{cid}/delete  remove
   POST /api/host/plus-ones/{pid}/ideas    AI gift ideas for a +1 (host only)
   PUT  /api/host/guest-list               the host's guest list (host only)
+  PUT  /api/host/code                     pick or change the host's 6-digit code (host only)
   POST /api/host/people/{pid}/new-link    a new private link for a guest who lost theirs (host only)
   POST /api/host/reports                  report a problem (host or co-host): sorted by Claude, bugs queued
 """
@@ -78,7 +80,7 @@ class App:
         draws = DrawService(db, Sealer(settings.kms_key_id, kms), clock)
         self.events = EventService(settings, db, limiter, clock, draws=draws)
         self.guests = GuestService(settings, db, limiter, auth, self.events, draws, GiftIdeas(settings, db, ssm), clock)
-        self.host = HostService(settings, db, limiter, auth, self.events, draws, self.guests.ideas, clock)
+        self.host = HostService(settings, db, limiter, auth, self.events, draws, self.guests.ideas, clock, sns=sns)
         self.asks = InviteRequests(settings, db, limiter, sns, clock)
         self.reports = ProblemReports(settings, db, limiter, self.guests.ideas._anthropic, sns, clock)
         self.routes: List[Tuple[str, "re.Pattern[str]", Callable[..., Any]]] = [
@@ -89,6 +91,8 @@ class App:
              lambda r, slug: self.guests.join(slug, r.json(), r.ip)),
             ("POST", re.compile(r"^/api/events/([a-z2-9]{10})/find$"),
              lambda r, slug: self.guests.find(slug, r.json(), r.ip)),
+            ("POST", re.compile(r"^/api/events/([a-z2-9]{10})/find-host$"),
+             lambda r, slug: self.host.find(slug, r.json(), r.ip)),
             ("GET", re.compile(r"^/api/me$"), lambda r: self.guests.me(r.token())),
             ("PUT", re.compile(r"^/api/me/code$"), lambda r: self.guests.set_code(r.token(), r.json())),
             ("PUT", re.compile(r"^/api/me$"), lambda r: self.guests.update_me(r.token(), r.json())),
@@ -97,6 +101,7 @@ class App:
             ("POST", re.compile(r"^/api/me/progress$"), lambda r: self.guests.progress(r.token(), r.json())),
             ("GET", re.compile(r"^/api/host$"), lambda r: self.host.view(r.token())),
             ("PUT", re.compile(r"^/api/host/event$"), lambda r: self.host.update(r.token(), r.json())),
+            ("PUT", re.compile(r"^/api/host/code$"), lambda r: self.host.set_code(r.token(), r.json())),
             ("POST", re.compile(r"^/api/host/people/([0-9a-f]{12})/(approve|reject|remove)$"),
              lambda r, pid, action: self.host.act(r.token(), pid, action)),
             ("POST", re.compile(r"^/api/host/blocks$"), lambda r: self.host.blocks(r.token(), r.json(), add=True)),

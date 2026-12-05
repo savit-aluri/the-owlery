@@ -70,6 +70,7 @@
 <div class="f"><label class="check"><input type="checkbox" id="allowFamily" checked><span>Guests can bring a +1 (a partner, a friend, a parent). +1s aren't in the draw: you'll see what each one likes, so you can get them something.</span></label></div>
 <div class="f"><label class="lab" for="prize">A secret prize <span class="muted">(optional)</span></label><input type="text" id="prize" maxlength="120" placeholder="A box of fancy chocolates"><span class="hint">Somewhere on each guest's page hides something that isn't quite like the rest. Whoever finds it sees this prize, and you see who found it first. Don't tell anyone where it is.</span></div>
 <div class="f"><label class="lab" for="heardFrom">How did you hear about The Owlery? <span class="muted">(optional)</span></label><select id="heardFrom"><option value="">Rather not say</option><option value="guest">I was a guest at a party here</option><option value="friend">A friend told me</option><option value="search">A search engine</option><option value="social">Social media</option><option value="news">A news site or forum</option><option value="other">Somewhere else</option></select><span class="hint">Only counted, never kept with your party.</span></div>
+<div class="f"><label class="lab" for="hostCode">Pick a 6-digit host code</label><input type="text" id="hostCode" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="000000"><span class="hint">If you ever lose your host link, this code gets your party back from any phone: open your guest link and tap "Lost your link? Find my page". Keep it to yourself, and don't use your bank PIN.</span></div>
 <details class="codebox" id="code-open"><summary>Have an invite code?</summary><div class="f"><label class="lab" for="code">Invite code</label><input type="text" id="code" maxlength="40" placeholder="abcd-efgh-jkmn" autocapitalize="off" spellcheck="false"><span class="hint">A code skips the daily limits. <a href="ask.html">Ask for one</a> if you host lots of parties.</span></div></details>
 <p class="err" id="err" aria-live="polite"></p>
 <button type="submit" class="btn send" id="create">Host this party</button>
@@ -82,12 +83,13 @@
 <div class="linkbox"><input type="text" id="hostlink" readonly aria-label="Your host link"><button type="button" class="btn next sm" id="copy-host">Copy</button></div>
 <div id="keep-host"></div>
 <p class="muted small" id="host-kept" hidden>Saved. Open it from there whenever you need your host page.</p>
+<p class="muted small">Lost it anyway? Your 6-digit host code gets it back: open your guest link and tap "Lost your link? Find my page".</p>
 <h3>2. Share the guest link</h3>
 <p>Send this one to your friends, in your group chat or anywhere.</p>
 <div class="linkbox"><input type="text" id="joinlink" readonly aria-label="Guest link"><button type="button" class="btn next sm" id="copy-join">Copy</button></div>
 <h3>3. In the swap yourself?</h3>
 <p>Send your own letter from the guest link, like everyone else, then let yourself in on your host page. Your host link stays separate.</p>
-<p class="banner" id="host-nudge" hidden>One more thing: save your host link first. Text or email it to yourself. It's the only way back to your party.</p>
+<p class="banner" id="host-nudge" hidden>One more thing: save your host link first. Text or email it to yourself. Without it, only your host code gets your party back.</p>
 <p class="btns" style="margin-top:18px"><a class="btn back" id="preview" target="_blank" rel="noopener">See what guests see</a><a class="btn next" id="open-host">Open your host page</a></p>
 </section>
 </div>

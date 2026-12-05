@@ -48,13 +48,15 @@ The party as guests see it, plus the questions. `drawAt` is when the elves draw 
 Host a party. `hostTokenHash` is the SHA-256 (hex) of the host link the browser made. Repeating the same request returns the same party with `"replayed": true`.
 
 ```json
-{"inviteCode": "abcd-efgh-jkmn", "hostTokenHash": "<64 hex>", "heardFrom": "guest", "from": "plus-ones",
+{"inviteCode": "abcd-efgh-jkmn", "hostTokenHash": "<64 hex>", "hostCode": "604217", "heardFrom": "guest", "from": "plus-ones",
  "event": {"title": "...", "hostName": "...", "where": "...", "notes": "...",
            "partyAt": "2026-12-24T19:00:00-05:00", "closeAt": "2026-12-09T23:59:00-05:00",
            "drawAt": "2026-12-10T19:00:00-05:00", "tz": "America/New_York",
            "budget": 30, "currency": "USD", "allowFamily": true, "prize": "A box of fancy chocolates"}}
 ```
 → `{"eventId": "...", "slug": "na62fc38vb"}`
+
+`hostCode` is optional in the API (older pages don't send it) and 6 digits when given (`400 invalid` otherwise): it lets the host get their page back from another browser (see `POST /events/{slug}/find-host`). It's kept only as an HMAC with a secret that isn't in the table. The home page asks for one.
 
 `inviteCode` is optional. Without one, each IP can host 3 parties a day and the whole site 300 a day; past that is `429 slow_down`, saying when to come back (a code skips both). A retry of a party that was already made is answered before the limits are checked, so it doesn't count. `heardFrom` (`friend`, `guest`, `search`, `social`, `news` or `other`) and `from` (a page tag: up to 24 lowercase letters, digits or dashes) are optional, only counted in the `party_hosted` log line and never stored; anything else counts as blank.
 
@@ -95,6 +97,20 @@ With a guest list, `name` must be on it (ignoring capitals; it's stored as the h
 | 20 tries an hour per IP | `429 slow_down` |
 | Sent again with the same `tokenHash` after it worked | `{"name": "Alex", "replayed": true}` |
 | The link changed at the same moment | `409 stale` |
+
+### `POST /events/{slug}/find-host`
+"Find my host page": the host's 6-digit code gives a new host link, made by the browser; the old one stops working in the same step. The site's owner is emailed every time it works (the party's title, never the code or a link).
+
+`{"code": "604217", "tokenHash": "<64 hex>"}` → `{"title": "Friends' Christmas Swap"}`
+
+| Rule | Error |
+|---|---|
+| A wrong code, and a party with no host code, get the same answer | `403 no_match` |
+| 5 wrong codes in a row pause it for an hour | `429 locked` (says how many minutes are left) |
+| 20 wrong codes in all switch it off until the host picks a new code on their page; the owner is emailed | `429 locked` |
+| 20 tries an hour per IP | `429 slow_down` |
+| Sent again with the same `tokenHash` after it worked | `{"title": "...", "replayed": true}` |
+| The host link changed at the same moment | `409 stale` |
 
 ## Guest (`X-Santa-Link: <guest link>`)
 
@@ -164,6 +180,7 @@ What everyone on this page sees:
 The host also gets:
 ```json
 {"event": {..., "prize": "A box of fancy chocolates", "detailsVersion": 1},
+ "hasCode": true,
  "blocks": [["<pid>", "<pid>"]],
  "secretFinders": [{"name": "Alex", "rank": 1, "foundAt": "..."}],
  "plusOnes": [{"pid": "...", "name": "Pat", "rel": "Mom", "likes": "Gardening and mystery novels",
@@ -172,6 +189,8 @@ The host also gets:
  "guestList": {"version": 2, "names": [{"name": "Alex", "joined": true}, {"name": "Gwen", "joined": false}]}}
 ```
 Every action below returns this same view (as the caller's role sees it).
+
+`PUT /host/code` (host only, `403 host_only` for co-hosts): `{"code": "604217"}` → `{"hasCode": true}`. Picks or changes the 6-digit host code and clears wrong tries and any pause. `hasCode` is false for parties made before host codes.
 
 | Route | Body | Does | Collaborator? |
 |---|---|---|---|

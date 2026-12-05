@@ -33,6 +33,7 @@ $('host-form').addEventListener('submit', async e => {
   const missing = [['hostName', 'your name'], ['title', 'a party name'], ['where', 'where it is'],
     ['partyAt', 'when it is'], ['closeAt', 'when sign-ups close']].find(([id]) => !val(id));
   if (missing) { shake(err, `Add ${missing[1]} first.`); $(missing[0]).focus(); return; }
+  if (!/^[0-9]{6}$/.test(val('hostCode'))) { shake(err, 'Pick a 6-digit host code, so you can always get back to your party.'); $('hostCode').focus(); return; }
   if (new Date($('closeAt').value) >= new Date($('partyAt').value)) { shake(err, 'Sign-ups need to close before the party.'); return; }
   const drawAt = $('drawAt').value;
   if (drawAt && !(new Date(drawAt) >= new Date($('closeAt').value) && new Date(drawAt) < new Date($('partyAt').value))) {
@@ -45,7 +46,7 @@ $('host-form').addEventListener('submit', async e => {
   try {
     const out = await api('POST', '/events', {body: {
       ...(val('code') ? {inviteCode: val('code')} : {}), hostTokenHash: await sha256hex(link),
-      heardFrom: $('heardFrom').value, from: cameFrom(),
+      heardFrom: $('heardFrom').value, from: cameFrom(), hostCode: val('hostCode'),
       event: {
         title: val('title'), hostName: val('hostName'), where: val('where'), notes: $('notes').value.trim(),
         partyAt: toUtc($('partyAt').value), closeAt: toUtc($('closeAt').value), drawAt: drawAt ? toUtc(drawAt) : '',

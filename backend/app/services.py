@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 import time
@@ -19,6 +20,8 @@ from .errors import ApiError, bad
 from .ideas import GiftIdeas, describe
 from . import metrics
 from .limits import RateLimiter
+
+log = logging.getLogger(__name__)
 
 SLUG_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 HOUR = 3600
@@ -47,6 +50,30 @@ def find_code(raw: Any) -> str:
     if not isinstance(raw, str) or not CODE_RE.match(raw.strip()):
         raise bad("Your code is 4 digits.")
     return raw.strip()
+
+
+# The host's code is longer, and wrong guesses cost more: the host page shows who has whom, and every guest
+# knows the party's link and the host's name. 5 wrong codes in a row pause it for an hour; 20 in all switch it
+# off until the host picks a new code on their page (20 guesses in a million).
+HOST_CODE_RE = re.compile(r"^[0-9]{6}$")
+HOST_FIND_PAUSE = 5
+HOST_FIND_MAX = 20
+
+
+def host_code(raw: Any) -> str:
+    """The host's 6-digit code for finding the host page from another browser; "" when they didn't pick one."""
+    if raw in (None, ""):
+        return ""
+    if not isinstance(raw, str) or not HOST_CODE_RE.match(raw.strip()):
+        raise bad("Your host code is 6 digits.")
+    return raw.strip()
+
+
+def code_hash(settings: Settings, eid: str, who: str, code: str) -> str:
+    """A code kept scrambled with a secret that isn't in the table, so the table alone never gives one away.
+    `who` is a guest's pid, or HOST for the host's code."""
+    key = (settings.origin_secret or "owlery-find").encode()
+    return hmac.new(key, f"{eid}:{who}:{code}".encode(), hashlib.sha256).hexdigest()
 
 
 def sha(text: str) -> str:
@@ -195,8 +222,10 @@ class EventService(Base):
         self.limiter.hit(f"create#{ip}", CREATE_TRIES, HOUR)
         if self.limiter.used(f"badcode#{ip}", HOUR) >= WRONG_CODES:
             raise self.limiter.refusal(HOUR, "Too many wrong invite codes.")
-        if not isinstance(body, dict) or set(body) - {"inviteCode", "hostTokenHash", "event", "heardFrom", "from"}:
+        if not isinstance(body, dict) or set(body) - {"inviteCode", "hostTokenHash", "event", "heardFrom", "from",
+                                                      "hostCode"}:
             raise bad("Unexpected request.")
+        hcode = host_code(body.get("hostCode"))  # optional: pages from before host codes send none
         typed = body.get("inviteCode")
         code = S.invite_code(typed) if typed not in (None, "") else ""
         if typed not in (None, "") and not code:
@@ -218,7 +247,8 @@ class EventService(Base):
                 "drawnCount": 0, "secretCount": 0, "guestCount": 0, "listOnly": False, "guestList": [],
                 "guestKeys": [], "listVersion": 0, "hostTokenHash": host_hash, "createdAt": self.now_iso(),
                 "deleteAt": self._delete_at(details["partyAt"]), "gsi1pk": "DUE",
-                "gsi1sk": f"{details['closeAt']}#{eid}", "ttl": ttl}
+                "gsi1sk": f"{details['closeAt']}#{eid}", "ttl": ttl,
+                **({"hostFindHash": code_hash(self.settings, eid, "HOST", hcode)} if hcode else {})}
         ops = [
             self.db.op_update(f"INVITE#{sha(code)}", "INVITE", "SET uses = uses - :one",
                               values={":one": 1, ":z": 0}, cond="uses > :z"),
@@ -508,9 +538,7 @@ class GuestService(Base):
 
     # ---------- finding your page from another browser ----------
     def _code_hash(self, eid: str, pid: str, code: str) -> str:
-        """Kept scrambled with a secret that isn't in the table, so the table alone never gives a code away."""
-        key = (self.settings.origin_secret or "owlery-find").encode()
-        return hmac.new(key, f"{eid}:{pid}:{code}".encode(), hashlib.sha256).hexdigest()
+        return code_hash(self.settings, eid, pid, code)
 
     def set_code(self, token: str, body: Any) -> Dict[str, Any]:
         """Pick (or change) the 4-digit code from your page. It also clears any wrong tries."""
@@ -714,9 +742,92 @@ class HostService(Base):
     host sees who drew whom, the blocked pairs, the +1 shopping list, the prize or the collaborators."""
 
     def __init__(self, settings: Settings, db: Db, limiter: RateLimiter, auth: Auth, events: EventService,
-                 draws: DrawService, ideas: GiftIdeas, clock: Callable[[], float] = time.time):
+                 draws: DrawService, ideas: GiftIdeas, clock: Callable[[], float] = time.time, sns: Any = None):
         super().__init__(settings, db, clock)
         self.limiter, self.auth, self.events, self.draws, self.ideas = limiter, auth, events, draws, ideas
+        self._sns = sns
+
+    def _tell_owner(self, subject: str, text: str) -> None:
+        """Email the site's owner (the same topic as invite requests and problem reports). Never a code or link."""
+        if not self.settings.request_topic_arn:
+            log.warning("%s (no REQUEST_TOPIC_ARN, so not emailed): %s", subject, text)
+            return
+        try:
+            if self._sns is None:
+                import boto3
+                self._sns = boto3.client("sns")
+            self._sns.publish(TopicArn=self.settings.request_topic_arn, Subject=subject, Message=text)
+        except ClientError:
+            log.exception("couldn't email the owner")
+
+    def set_code(self, token: str, body: Any) -> Dict[str, Any]:
+        """The host picks (or changes) their 6-digit code. It also clears wrong tries and any pause."""
+        _, meta = self._auth(token)
+        if not isinstance(body, dict) or set(body) - {"code"}:
+            raise bad("Unexpected request.")
+        code = host_code(body.get("code"))
+        if not code:
+            raise bad("Pick a 6-digit host code.")
+        self.db.update(ev(meta["eid"]), "META", "SET hostFindHash = :h, hostFindFails = :z REMOVE hostFindLockUntil",
+                       values={":h": code_hash(self.settings, meta["eid"], "HOST", code), ":z": 0})
+        metrics.event("host_code_set")
+        return {"hasCode": True}
+
+    def find(self, slug: str, body: Any, ip: str) -> Dict[str, Any]:
+        """The host's code brings back the host page from any browser: a new host link, made by the browser, and
+        the old one stops working in the same step. The owner gets an email every time it works."""
+        self.limiter.hit(f"findhost#{ip}", FIND_PER_IP, HOUR, "Too many tries.")
+        meta = self.events.by_slug(slug)
+        if not isinstance(body, dict) or set(body) - {"code", "tokenHash"}:
+            raise bad("Unexpected request.")
+        th = S.token_hash(body.get("tokenHash"))
+        code = host_code(body.get("code"))
+        if not code:
+            raise bad("Type your 6-digit host code.")
+        eid = meta["eid"]
+        nope = ApiError(403, "no_match", "That isn't this party's host code. Check it and try again.")
+        if not meta.get("hostFindHash"):
+            raise nope
+        if meta["hostTokenHash"] == th:  # a retry of a request that already worked
+            return {"title": meta["title"], "replayed": True}
+        if int(meta.get("hostFindFails", 0)) >= HOST_FIND_MAX:
+            raise ApiError(429, "locked", "Too many wrong host codes, so this way back is switched off. If you still "
+                                          "have your host link, pick a new host code on your host page.")
+        wait = int(meta.get("hostFindLockUntil", 0)) - self.clock()
+        if wait > 0:
+            raise ApiError(429, "locked", f"Too many wrong host codes. Try again in {max(1, -(-int(wait) // 60))} "
+                                          f"minutes.")
+        if not hmac.compare_digest(meta["hostFindHash"], code_hash(self.settings, eid, "HOST", code)):
+            after = self.db.update(ev(eid), "META", "SET hostFindFails = if_not_exists(hostFindFails, :z) + :one",
+                                   values={":z": 0, ":one": 1})
+            fails = int(after.get("hostFindFails", 0))
+            if fails % HOST_FIND_PAUSE == 0:
+                self.db.update(ev(eid), "META", "SET hostFindLockUntil = :u",
+                               values={":u": int(self.clock()) + HOUR})
+            if fails == HOST_FIND_MAX:
+                self._tell_owner("The Owlery: a host code was switched off",
+                                 f"Someone typed {HOST_FIND_MAX} wrong host codes for the party \"{meta['title']}\", so "
+                                 "finding its host page by code is switched off until the host picks a new code.")
+            metrics.event("find_host", ok=False)
+            raise nope
+        old = meta["hostTokenHash"]
+        try:
+            self.db.transact([
+                self.db.op_put({"pk": f"TOKEN#{th}", "sk": "TOKEN", "role": "host", "eid": eid,
+                                "ttl": int(meta["ttl"])}, cond="attribute_not_exists(pk)"),
+                self.db.op_update(f"TOKEN#{old}", "TOKEN", "SET revoked = :t", values={":t": True}),
+                self.db.op_update(ev(eid), "META",
+                                  "SET hostTokenHash = :new, hostFindFails = :z REMOVE hostFindLockUntil",
+                                  values={":new": th, ":old": old, ":z": 0}, cond="hostTokenHash = :old"),
+            ])
+        except ClientError as err:
+            cancel_codes(err)
+            raise ApiError(409, "stale", "Something changed in the meantime. Try again.") from None
+        metrics.event("find_host", ok=True)
+        self._tell_owner("The Owlery: a host page was found by its code",
+                         f"Someone typed the host code for the party \"{meta['title']}\" and got a new host link. The "
+                         "old host link stopped working. Nothing else changed.")
+        return {"title": meta["title"]}
 
     def _auth(self, token: str, *, collaborator_ok: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         tok, meta = self.auth.resolve(token, ("host", "collab"))
@@ -755,6 +866,7 @@ class HostService(Base):
         event["detailsVersion"] = int(meta["detailsVersion"])  # co-hosts edit the notes and dates too
         if role != "host":
             return out
+        out["hasCode"] = bool(meta.get("hostFindHash"))  # the host's 6-digit code for finding this page again
         finds = sorted(self.db.query(ev(eid), "SECRET#"), key=lambda f: int(f["rank"]))
         event["prize"] = meta.get("prize", "")
         out["blocks"] = [list(b) for b in meta.get("blocks", [])]

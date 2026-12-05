@@ -89,7 +89,26 @@ async function main() {
 function findPage(ev) {
   const bar = $('findbar'), box = $('find'), go = $('find-go'), err = $('find-err');
   bar.hidden = false;
-  $('find-help').textContent = `No code, or can't remember it? Ask ${ev.hostName}: ${hostVerb(ev.hostName, 'they', 'they')} can send you a new link from the host page.`;
+  let asHost = false, link = null;  // the link is made once, so a retry after a network blip gets the same answer
+  const guestHelp = `No code, or can't remember it? Ask ${ev.hostName}: ${hostVerb(ev.hostName, 'they', 'they')} can send you a new link from the host page.`;
+  const mode = () => {
+    $('find-h').textContent = asHost ? 'Find your host page' : 'Find my page';
+    $('find-intro').textContent = asHost
+      ? "Your 6-digit host code brings back your host page, on any phone or browser. You'll get a new host link, and the old one stops working."
+      : "Your name and your 4-digit code bring you back to your page, on any phone or browser. You'll get a new private link, and the old one stops working.";
+    $('find-name-f').hidden = asHost;
+    $('find-code-l').textContent = asHost ? 'Your 6-digit host code' : 'Your 4-digit code';
+    $('find-code').maxLength = asHost ? 6 : 4;
+    $('find-code').placeholder = asHost ? '000000' : '0000';
+    $('find-code').value = '';
+    $('find-go').textContent = asHost ? 'Find my host page' : 'Find my page';
+    $('find-host').textContent = asHost ? "I'm a guest" : "I'm the host";
+    $('find-help').textContent = asHost ? 'No host code yet? Pick one on your host page while you still have its link.' : guestHelp;
+    err.textContent = '';
+    link = null;
+  };
+  mode();
+  $('find-host').addEventListener('click', () => { asHost = !asHost; mode(); (asHost ? $('find-code') : $('find-name')).focus(); });
   $('find-open').addEventListener('click', () => {
     box.hidden = false;
     bar.hidden = true;
@@ -97,8 +116,8 @@ function findPage(ev) {
     $('find-h').focus({preventScroll: true});
   });
   $('find-close').addEventListener('click', () => { box.hidden = true; bar.hidden = false; $('find-open').focus(); });
-  let link = null;  // made once, so a retry after a network blip gets the same answer
   const run = async () => {
+    if (asHost) return runHost();
     const name = $('find-name').value.trim(), code = $('find-code').value.trim();
     if (!name) { shake(err, 'Type your name as you sent it.'); $('find-name').focus(); return; }
     if (!/^[0-9]{4}$/.test(code)) { shake(err, 'Your code is 4 digits.'); $('find-code').focus(); return; }
@@ -110,6 +129,23 @@ function findPage(ev) {
       const same = n => (n || '').toLowerCase() === out.name.toLowerCase();
       forget(e => e.kind === 'guest' && e.slug === slug && same(e.name) && e.url !== url);  // the old link stopped working
       remember({kind: 'guest', slug, title: ev.title, name: out.name, url});
+      location.href = url;
+    } catch (e) {
+      go.disabled = false;
+      if (e.code !== 'offline') link = null;
+      shake(err, e.message);
+    }
+  };
+  const runHost = async () => {
+    const code = $('find-code').value.trim();
+    if (!/^[0-9]{6}$/.test(code)) { shake(err, 'Your host code is 6 digits.'); $('find-code').focus(); return; }
+    link = link || newLink();
+    go.disabled = true;
+    try {
+      const out = await api('POST', `/events/${slug}/find-host`, {body: {code, tokenHash: await sha256hex(link)}});
+      const url = `${siteUrl('host.html')}#${link}`;
+      forget(e => e.kind === 'host' && e.slug === slug && e.url !== url);  // the old host link stopped working
+      remember({kind: 'host', slug, title: out.title, url});
       location.href = url;
     } catch (e) {
       go.disabled = false;

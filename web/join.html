@@ -40,15 +40,16 @@
 <div class="flow">
 <div class="prog" id="prog"><p class="plabel" id="plabel"></p></div>
 <section class="parch card" id="notice" hidden><h2 id="notice-h"></h2><p id="notice-p"></p><p id="notice-a"></p></section>
-<p class="findbar" id="findbar" hidden><button type="button" class="btn back sm" id="find-open">Already sent your letter? Find my page</button></p>
+<p class="findbar" id="findbar" hidden><button type="button" class="btn back sm" id="find-open">Lost your link? Find my page</button></p>
 <section class="parch card" id="find" hidden aria-labelledby="find-h">
 <h2 id="find-h" tabindex="-1">Find my page</h2>
-<p>Your name and your 4-digit code bring you back to your page, on any phone or browser. You'll get a new private link, and the old one stops working.</p>
-<div class="f"><label class="lab" for="find-name">Your name, as you sent it</label><input type="text" id="find-name" maxlength="40" autocomplete="off" autocapitalize="words"></div>
-<div class="f"><label class="lab" for="find-code">Your 4-digit code</label><input type="text" id="find-code" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="0000"></div>
+<p id="find-intro">Your name and your 4-digit code bring you back to your page, on any phone or browser. You'll get a new private link, and the old one stops working.</p>
+<div class="f" id="find-name-f"><label class="lab" for="find-name">Your name, as you sent it</label><input type="text" id="find-name" maxlength="40" autocomplete="off" autocapitalize="words"></div>
+<div class="f"><label class="lab" for="find-code" id="find-code-l">Your 4-digit code</label><input type="text" id="find-code" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="0000"></div>
 <p class="err" id="find-err" aria-live="polite"></p>
 <p class="btns"><button type="button" class="btn next" id="find-go">Find my page</button><button type="button" class="btn back" id="find-close">Back</button></p>
 <p class="muted small" id="find-help"></p>
+<p class="muted small"><button type="button" class="btn back sm" id="find-host">I'm the host</button></p>
 </section>
 
 <form class="letter parch" id="letter" novalidate autocomplete="off" hidden>

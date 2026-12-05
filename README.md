@@ -22,7 +22,7 @@ A Secret Santa site for friends old and new. A host sets up a party and shares o
 - **Collaborators.** The host can give up to 5 people a co-host link to let guests in and change the notes and dates. They never see who has whom or the blocked pairs.
 - **Who has whom.** Only the host can see the pairs, and only by pressing a button; guests are told this up front. Hosts can keep pairs apart (couples, flatmates).
 - **Socks for the elves.** Every step a guest finishes (letter, answers, seal, found a gift, wrapped it) earns the elves a sock. Each step counts once. When everyone has all 5, the elves go free.
-- **Lost links.** Guests find their page again from any phone with their name and a 4-digit code, or the host gives them a new private link; either way the old one stops working.
+- **Lost links.** Guests find their page again from any phone with their name and a 4-digit code, or the host gives them a new private link; hosts get theirs back with a 6-digit host code. Either way the old link stops working.
 - **The unlit candle.** One candle on each guest's page isn't lit. Whoever lights it finds the host's secret prize.
 - Everything about a party is deleted 30 days after gift night.
 
