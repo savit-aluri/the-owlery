@@ -23,7 +23,7 @@ Hosting needs an invite code. Anyone can ask for one on `ask.html` (linked from 
 
 | | Host | Collaborator | Guest |
 |---|---|---|---|
-| Share and check the guest link, and send the invitation (date, place, budget, an optional message) | ✓ | ✓ | |
+| Share and check the guest link, and write and send the invitation | ✓ | ✓ | |
 | Make and prune the guest list | ✓ | | |
 | Give a guest a new private link (lost link) | ✓ | | |
 | See the guest list (names, how they know the host, status, socks) | ✓ | ✓ | |
@@ -66,7 +66,7 @@ Nobody else sees a guest's answers: not the host, not collaborators, not other g
 
 **The draw time.** The host can pick when the elves draw (suggested: 10 December, 7 pm), after sign-ups close and before the party. At that time (within 15 minutes) the elves draw the guests who are in; waiting guests aren't drawn. They try once: if the draw can't work (fewer than 3 guests, too many blocks), the host page says why and the host draws by hand. Drawing by hand earlier is fine; the elves then leave it alone. A new draw time gets a new try. No draw time: the host draws by hand.
 
-**The invitation.** The host page builds a message with the party's name, date, place, budget, sign-up deadline, an optional note from the host and the guest link, ready to share to a chat app or copy.
+**The invitation.** The host page drafts a message from the party's name, date, place, budget and sign-up deadline. The host (or a co-host) can rewrite any of it in the box; the guest link is added at the end when they share it to a chat app or copy it. Edits are kept in that browser. If the party details change after an edit, the page says so and offers to start again from the details.
 
 **Lost links.** A guest's private link is the only key to their page. If they lose it, the host presses "New link" next to their name and sends them the new one; the old link stops working at once.
 

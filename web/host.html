@@ -32,9 +32,9 @@
 <p id="sharehelp">Share this with your friends. It only lets people send a letter; you decide who's in.</p>
 <div class="linkbox"><input type="text" id="joinlink" readonly aria-label="Guest link"><button type="button" class="btn next sm" id="copy-join">Copy</button></div>
 <p class="okline" id="verify" aria-live="polite"></p>
-<div class="f"><label class="lab" for="invmsg">An invitation to send with it</label><textarea id="invmsg" maxlength="300" rows="2" placeholder="Add a message if you like: Can't wait! Ugly jumpers encouraged."></textarea></div>
-<pre class="invite" id="invite" aria-label="Your invitation"></pre>
-<p class="btns"><button type="button" class="btn next sm" id="share-inv">Share the invitation</button><button type="button" class="btn back sm" id="copy-inv">Copy it</button></p>
+<div class="f"><label class="lab" for="invite">An invitation to send with it</label><textarea class="invite" id="invite" rows="13" maxlength="2000" spellcheck="true"></textarea><span class="hint">Write it however you like: add a message, change any line. Your guest link goes at the end when you share or copy it. It's kept in this browser.</span></div>
+<p class="muted small" id="invite-stale" hidden>The party details changed after you edited this. Check the dates and place, or start again from the details.</p>
+<p class="btns"><button type="button" class="btn next sm" id="share-inv">Share the invitation</button><button type="button" class="btn back sm" id="copy-inv">Copy it</button><button type="button" class="btn back sm" id="reset-inv" hidden>Start again from the details</button></p>
 <p class="btns"><a class="btn back sm" id="preview" target="_blank" rel="noopener">See what guests see</a><button type="button" class="btn back sm" id="recheck">Check the link again</button></p>
 <p class="muted small" id="keynote">This page's own address is your host key. Bookmark it, and don't share it.</p>
 </section>

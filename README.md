@@ -17,7 +17,7 @@ A Secret Santa site for friends old and new. A host sets up a party and shares o
 
 - **A guest list.** The host can write who's invited. Then only those names can join, by picking their name on the shared link, and they're in straight away. Up to 25 guests a party.
 - **The elves draw by themselves** at a time the host picks, or the host casts the spell by hand.
-- **An invitation to share:** date, place, budget, deadline and an optional note, ready for WhatsApp or iMessage.
+- **An invitation to share:** drafted from the date, place, budget and deadline, yours to rewrite, ready for WhatsApp or iMessage.
 - **+1s.** Guests can bring up to 3 (partner, friend, parent, sibling). A +1 comes along but isn't drawn and doesn't buy anything; the host sees what they like and gets them a gift.
 - **Collaborators.** The host can give up to 5 people a co-host link to let guests in and change the notes and dates. They never see who has whom or the blocked pairs.
 - **Who has whom.** Only the host can see the pairs, and only by pressing a button; guests are told this up front. Hosts can keep pairs apart (couples, flatmates).

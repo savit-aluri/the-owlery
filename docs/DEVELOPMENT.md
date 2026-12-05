@@ -91,7 +91,7 @@ mockups/        the first clickable prototype
 1. `scripts/invite.sh 2`, then host a test party on the site with the code. Turn on +1s.
 2. Open the guest link in a private window and send a letter with a +1, picking "Somewhere else" and typing where. Send another from your phone, and a third.
 2a. Add a guest list with those three names and one more. Open the guest link again: only the fourth name is offered. Send a letter as them: they're in straight away. Take a name off and check it can't be used.
-2b. Write an invitation message and press "Share the invitation" on your phone: the date, place, budget and message go with the link.
+2b. Rewrite a line of the invitation and press "Share the invitation" on your phone: your text goes with the guest link at the end. Reload: your edit is still there.
 3. On the host page, add a collaborator. Open their link in another private window: they see the guest list and socks, can let people in, and can change the notes and dates (and nothing else in Party details), but there's no draw, no blocks, no pairs, no +1 list.
 4. As host: let everyone in, block a pair, cast *Donum Arcanum!*. The +1 isn't drawn and appears in "Your +1 shopping list".
 5. Open each guest's link: one giftee each, nobody has themselves, the blocked pair isn't matched. Break the seal, tick Found and Wrapped: the socks go up by one each, and the host's sock line agrees.

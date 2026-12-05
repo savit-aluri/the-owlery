@@ -311,8 +311,9 @@ details[open] summary{margin-bottom:4px}
 @media(max-width:560px){.sockline .steps{font-size:14px;gap:2px 12px}.pairtable{font-size:15px}}
 
 /* the invitation, ready to send */
-.invite{white-space:pre-wrap;font:inherit;font-size:.95rem;line-height:1.5;margin:4px 0 12px;padding:14px 16px;
+.invite{white-space:pre-wrap;font:inherit;font-size:1rem;line-height:1.5;margin:4px 0 6px;padding:14px 16px;
   border-radius:10px;background:rgba(255,255,255,.45);border:1px dashed rgba(120,90,40,.35);color:inherit;max-height:none;overflow:auto}
+textarea.invite{min-height:18em}
 /* Wide screens: two columns, in the same reading order as on a phone */
 .cols{display:grid;gap:22px}
 @media(min-width:1100px){

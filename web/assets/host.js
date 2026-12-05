@@ -2,7 +2,7 @@
 // see who has whom, the +1 shopping list, the socks and the collaborators.
 // A collaborator opens the same page with their own link and sees less: the API leaves out
 // everything they can't use, and this script hides the empty sections.
-import {$, api, burst, copy, esc, fragment, freeElves, money, newLink, remember, SOCK, setup, sha256hex, shake, siteUrl, sockLine, toast, toLocalInput, toUtc, when, zoneName} from './common.js';
+import {$, api, burst, copy, esc, fragment, freeElves, money, newLink, remember, SOCK, setup, sha256hex, shake, siteUrl, sockLine, toast, toLocalInput, toUtc, when, day, zoneName} from './common.js';
 
 setup({candles: 18});
 const link = fragment();
@@ -385,37 +385,60 @@ $('list-card').addEventListener('submit', async e => {
   } catch (ex) { shake($('list-err'), ex.message); }
 });
 
-// ---------- the invitation: date, budget and an optional message, ready to send ----------
+// ---------- the invitation: a draft from the party details that the host can rewrite, then share ----------
+// It's kept in this browser only (per party). Before Dec 5 the page kept just an extra message under
+// owlery:invite:<slug>; that message still goes into the draft.
 const msgKey = () => `owlery:invite:${view.event.slug}`;
+const invKey = () => `owlery:invitation:${view.event.slug}`;
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* fine */ } },
+  drop(key) { try { localStorage.removeItem(key); } catch { /* fine */ } },
+};
 
-function inviteText() {
-  const ev = view.event, msg = $('invmsg').value.trim();
+function draftInvite() {
+  const ev = view.event, msg = (store.get(msgKey()) || '').trim();
+  const at = iso => `${day(iso, ev.tz)} at ${when(iso, ev.tz, {weekday: undefined, day: undefined, month: undefined})}`;
+  const from = /&|,|\band\b/i.test(ev.hostName) ? 'the hosts' : 'the host';
   return [
-    `You're invited to ${ev.title}, a Secret Santa hosted by ${ev.hostName}.`,
-    '',
-    `Gift night: ${when(ev.partyAt, ev.tz)}`,
-    `Where: ${ev.where}`,
-    `Gifts up to ${money(ev.budget, ev.currency)}`,
-    `Sign up by ${when(ev.closeAt, ev.tz)}`,
+    `You're invited to ${ev.title}, a Secret Santa hosted by ${ev.hostName}.${msg ? ` Message from ${from}:` : ''}`,
     ...(msg ? ['', msg] : []),
     '',
+    `Event: ${at(ev.partyAt)}`,
+    `Where: ${ev.where}`,
+    `Gifts up to ${money(ev.budget, ev.currency)}`,
+    `Sign up by ${at(ev.closeAt)}`,
+    '',
     ev.listOnly ? 'Find your name and fill in a short letter:' : 'Fill in a short letter to join:',
-    $('joinlink').value,
   ].join('\n');
 }
 
-function renderInvite() {
-  const box = $('invmsg');
-  if (!box.dataset.loaded) {
-    try { box.value = localStorage.getItem(msgKey()) || ''; } catch { /* fine */ }
-    box.dataset.loaded = '1';
-  }
-  $('invite').textContent = inviteText();
+function savedInvite() {
+  try { const s = JSON.parse(store.get(invKey()) || 'null'); return s && typeof s.text === 'string' ? s : null; }
+  catch { return null; }
 }
 
-$('invmsg').addEventListener('input', () => {
-  try { localStorage.setItem(msgKey(), $('invmsg').value); } catch { /* fine */ }
-  $('invite').textContent = inviteText();
+// What gets sent: the host's words, then the guest link.
+const inviteText = () => `${$('invite').value.trimEnd()}\n${$('joinlink').value}`;
+
+function renderInvite() {
+  const box = $('invite'), draft = draftInvite(), saved = savedInvite();
+  if (document.activeElement !== box) box.value = saved ? saved.text : draft;  // never under someone's cursor
+  $('reset-inv').hidden = !saved;
+  $('invite-stale').hidden = !(saved && saved.base !== draft);
+}
+
+$('invite').addEventListener('input', () => {
+  const draft = draftInvite(), text = $('invite').value;
+  if (text === draft) store.drop(invKey());
+  else store.set(invKey(), JSON.stringify({text, base: (savedInvite() || {}).base || draft}));
+  renderInvite();
+});
+$('reset-inv').addEventListener('click', () => {
+  if (!confirm('Start again from the party details? Your changes to the invitation will be lost.')) return;
+  store.drop(invKey());
+  $('invite').value = draftInvite();
+  renderInvite();
 });
 $('copy-inv').addEventListener('click', () => copy(inviteText()));
 $('share-inv').addEventListener('click', async () => {
