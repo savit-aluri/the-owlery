@@ -103,7 +103,7 @@ gh variable set AUTOFIX_DEPLOY_ROLE_ARN --body "$(aws cloudformation describe-st
 gh variable set AUTOFIX_ENABLED --body on
 ```
 
-Deploy with `GitHubRepo=OWNER/REPO` if your repository isn't this one. To stop it: `gh variable set AUTOFIX_ENABLED --body off`. You get an email for every report and every fix shipped, rolled back or turned down. After an auto-fix, `git pull` before you deploy by hand: `scripts/deploy.sh` stops if your checkout is behind.
+If your repository isn't this one, deploy with `GITHUB_REPO=OWNER/REPO GITHUB_SUBJECT=...`, where the subject is the `sub_claim_prefix` that `gh api repos/OWNER/REPO/actions/oidc/customization/sub` prints (GitHub names newer repositories by their ids in its sign-in tokens, older ones as `repo:OWNER/REPO`). To stop it: `gh variable set AUTOFIX_ENABLED --body off`. You get an email for every report and every fix shipped, rolled back or turned down. After an auto-fix, `git pull` before you deploy by hand: `scripts/deploy.sh` stops if your checkout is behind.
 
 ### The heading font (optional)
 

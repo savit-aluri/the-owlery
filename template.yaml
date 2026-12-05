@@ -33,6 +33,13 @@ Parameters:
     Type: String
     Default: savit-aluri/the-owlery
     Description: owner/name of the GitHub repository whose auto-fix workflow may fix and deploy (empty for none).
+  GitHubSubject:
+    Type: String
+    Default: repo:savit-aluri@8332093/the-owlery@1483278267
+    Description: >-
+      How GitHub names that repository in its sign-in tokens. Newer repositories use immutable subjects
+      (owner and repository ids); `gh api repos/OWNER/REPO/actions/oidc/customization/sub` shows it as
+      sub_claim_prefix. Older ones use repo:OWNER/REPO.
 
 Conditions:
   HasDomain: !Not [!Equals [!Ref DomainName, ""]]
@@ -775,7 +782,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:ref:refs/heads/main"
+                token.actions.githubusercontent.com:sub: !Sub "${GitHubSubject}:ref:refs/heads/main"
       Policies:
         - PolicyName: read-claude-key
           PolicyDocument:
@@ -812,7 +819,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:environment:production"
+                token.actions.githubusercontent.com:sub: !Sub "${GitHubSubject}:environment:production"
       Policies:
         - PolicyName: fix-and-deploy
           PolicyDocument:

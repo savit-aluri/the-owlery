@@ -52,7 +52,7 @@ echo "==> Deploying stack $STACK to $REGION"
 sam deploy --template-file template.yaml --stack-name "$STACK" --region "$REGION" \
   --resolve-s3 --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND --no-fail-on-empty-changeset \
   --parameter-overrides "AiModel=$AI_MODEL" ${DOMAIN:+"DomainName=$DOMAIN"} ${CERT_ARN:+"CertificateArn=$CERT_ARN"} \
-    ${ALERT_EMAIL:+"AlertEmail=$ALERT_EMAIL"}
+    ${ALERT_EMAIL:+"AlertEmail=$ALERT_EMAIL"} ${GITHUB_REPO:+"GitHubRepo=$GITHUB_REPO"} ${GITHUB_SUBJECT:+"GitHubSubject=$GITHUB_SUBJECT"}
 
 output() {
   aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" \
