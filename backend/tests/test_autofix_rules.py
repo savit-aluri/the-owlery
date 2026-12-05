@@ -83,6 +83,14 @@ def test_a_plain_bug_fix_passes():
     ("backend/requirements.txt", ["x"], ["y"], "R5"),
     ("backend/app/ideas.py", [], ["import requests"], "R5"),
     ("web/assets/me.js", [], ["  navigator.sendBeacon('https://example.net/x', data);"], "R5"),
+    # R11: backward compatible
+    ("backend/app/services.py", ['            raise ApiError(409, "name_taken", "That name is taken.")'],
+     ['            raise ApiError(409, "taken", "That name is taken.")'], "R11"),
+    ("backend/app/services.py", ['        return {"eventId": eid, "slug": slug}'], ['        return {"id": eid, "slug": slug}'], "R11"),
+    ("web/assets/join.js", ["      joined = await api('POST', `/events/${slug}/join`, {body});"],
+     ["      joined = await api('POST', `/events/${slug}/letter`, {body});"], "R11"),
+    ("web/join.html", ['<input type="text" id="mylink" readonly>'], ['<input type="text" id="link" readonly>'], "R11"),
+    ("web/index.html", ['<a href="trust.html">How we keep it safe</a>'], ['<a href="safety.html">How we keep it safe</a>'], "R11"),
     # R6: the rules can't change themselves
     ("docs/AUTOFIX_RULES.md", ["x"], ["y"], "R6"),
     ("web/trust.html", ["x"], ["y"], "R6"),
@@ -90,6 +98,17 @@ def test_a_plain_bug_fix_passes():
 ])
 def test_changes_that_need_a_human(path, removed, added, rid):
     assert rid in rules_of(problems(path, removed, added))
+
+
+def test_names_may_move_or_be_added_but_not_disappear():
+    files = [("M", "backend/app/services.py"), TEST]
+    moved = diff("backend/app/services.py", ['        out = {"eventId": eid}'], ['        out = {"slug": slug, "eventId": eid}'])
+    assert "R11" not in rules_of(autofix.diff_problems(files, moved + diff(TEST[1], added=["x = 1"])))
+    dropped = diff("backend/app/services.py", ['        out = {"eventId": eid}'], ['        out = {}'])
+    assert "R11" in rules_of(autofix.diff_problems(files, dropped + diff(TEST[1], added=["x = 1"])))
+    # still used elsewhere in the file as it would ship: fine
+    after = {"backend/app/services.py": 'def other():\n    return {"eventId": 1}\n'}
+    assert "R11" not in rules_of(autofix.diff_problems(files, dropped + diff(TEST[1], added=["x = 1"]), after=after))
 
 
 def test_a_fix_is_small_tested_and_deletes_nothing():

@@ -1,6 +1,6 @@
 // A guest's private page: where they stand, who they're shopping for, AI ideas, their socks
 // for the elves, editing their answers, and one candle in the sky that isn't lit.
-import {$, api, at, burst, hostVerb, day, esc, fragment, freeElves, money, reduce, remember, SOCK, setup, shake, sockLine, toast, when} from './common.js';
+import {$, api, at, burst, copy, hostVerb, day, esc, fragment, freeElves, isKept, keepHtml, markKept, money, otherRoles, reduce, remember, siteUrl, SOCK, setup, shake, sockLine, toast, when, wireKeep} from './common.js';
 import {avoidHtml, pairsHtml, pensieveView, promptsHtml, readProfile, relHtml, shopsHtml, slidersHtml} from './letter.js';
 
 const candle = setup({unlit: true});
@@ -33,11 +33,13 @@ function render() {
   const ev = data.event, me = data.me;
   document.title = `${ev.title} · Your page`;
   remember({kind: 'guest', slug: ev.slug, title: ev.title, name: me.name, url: location.href});
+  if (!document.querySelector('.roles')) otherRoles(ev.slug, location.href);
   $('kicker').textContent = `${me.name}'s page`;
   $('title').textContent = ev.title;
   $('facts').innerHTML = [`Event: ${at(ev.partyAt, ev.tz)}`, `At ${ev.where}`, `Gifts up to ${money(ev.budget, ev.currency)}`]
     .map(f => `<li>${esc(f)}</li>`).join('') + (ev.notes ? `<li>${esc(ev.notes)}</li>` : '');
   $('app').hidden = false;
+  renderKeep();
   renderStatus();
   renderGiving();
   renderSocks();
@@ -47,10 +49,33 @@ const drawLine = ev => ev.drawAt
   ? `The elves draw names on ${esc(when(ev.drawAt, ev.tz))}.`
   : `The elves draw names once sign-ups close on ${esc(day(ev.closeAt, ev.tz))}.`;
 
+// Until they've saved this page's address somewhere, remind them: it's the only way back in.
+function renderKeep() {
+  const card = $('keep-card'), url = location.href, ev = data.event;
+  if (isKept(url)) { card.hidden = true; return; }
+  const after = ev.status === 'DRAWN' ? "it's where you see who you're shopping for" : "after the draw, it's where you'll see who you're shopping for";
+  card.innerHTML = `<h2 id="keep-h">Keep this page's link</h2><p>This page's address is your key. It's the only way back in, and ${after}. Send it to yourself so it's easy to find.</p>${keepHtml(url, ev.title)}<p><button type="button" class="btn back sm" id="kept-already">I've already saved it</button></p>`;
+  card.hidden = false;
+  const done = () => { card.hidden = true; toast('Saved. Open it from there whenever you need this page.'); };
+  wireKeep(card, url, ev.title, done);
+  $('kept-already').addEventListener('click', () => { markKept(url); card.hidden = true; });
+}
+
+// A partner or friend who came as a +1 often expected to be in the swap. While sign-ups are open, say how.
+const SWAPPERS = ['Partner', 'Friend'];
+function swapNote(ev, me, fam) {
+  const maybe = fam.filter(f => SWAPPERS.includes(f.rel));
+  if (ev.status !== 'OPEN' || me.status === 'REJECTED' || !maybe.length) return '';
+  const names = maybe.map(f => esc(f.name)).join(' and '), host = esc(ev.hostName);
+  return `<div class="banner"><p><b>Did you want ${names} to swap gifts too?</b> +1s come along but aren't in the draw. To swap, they ${maybe.length === 1 ? 'just send' : 'each send'} their own letter before sign-ups close on ${esc(day(ev.closeAt, ev.tz))}.</p>`
+    + `<p>${ev.listOnly ? `Ask ${host} to add ${maybe.length === 1 ? 'their name' : 'their names'} to the guest list, then send` : 'Send'} the invite, and ask ${host} to take ${names} off as your +1.</p>`
+    + `<p class="btns"><button type="button" class="btn next sm" data-invite>Send them the invite</button></p></div>`;
+}
+
 function renderStatus() {
   const ev = data.event, me = data.me;
   const fam = me.family.filter(f => f.status === 'APPROVED' || f.status === 'PENDING');
-  const famLine = fam.length ? `<p>Your +1s coming along (not in the draw: ${esc(ev.hostName)} ${hostVerb(ev.hostName, 'gets', 'get')} them a gift): ${fam.map(f => `${esc(f.name)}${f.rel ? ` (${esc(f.rel.toLowerCase())})` : ''}`).join(', ')}.</p>` : '';
+  const famLine = fam.length ? `<p>Your +1s coming along (not in the draw: ${esc(ev.hostName)} ${hostVerb(ev.hostName, 'gets', 'get')} them a gift): ${fam.map(f => `${esc(f.name)}${f.rel ? ` (${esc(f.rel.toLowerCase())})` : ''}`).join(', ')}.</p>${swapNote(ev, me, fam)}` : '';
   let h, p;
   if (me.status === 'PENDING') {
     h = `Your letter is with ${esc(ev.hostName)}`;
@@ -70,6 +95,17 @@ function renderStatus() {
   }
   $('status').innerHTML = `<h2>${h}</h2>${p}`;
 }
+
+$('status').addEventListener('click', async e => {
+  if (!e.target.closest('[data-invite]')) return;
+  const ev = data.event, url = `${siteUrl('join.html')}#${ev.slug}`;
+  if (navigator.share) {
+    try { await navigator.share({title: ev.title, text: `You're invited to ${ev.title}! Send your own letter here, so the elves draw you into the Secret Santa too.`, url}); return; }
+    catch (ex) { if (ex.name === 'AbortError') return; }
+  }
+  await copy(url);
+  toast('Invite link copied: send it to them');
+});
 
 // ---------- who you're shopping for ----------
 const revealKey = g => `owlery:revealed:${data.event.slug}:${g.giverId}:${g.giftee.name}`;

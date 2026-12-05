@@ -50,8 +50,10 @@
 <fieldset class="f" id="pick-f" hidden><legend class="lab">Which one are you?</legend><div class="chips" id="pick"></div><span class="hint" id="pick-hint"></span></fieldset>
 <fieldset class="f"><legend class="lab" id="how-q">How do you know the host?</legend><div class="chips" id="how"></div></fieldset>
 <div class="f" id="howElse-f" hidden><label class="lab sm" for="howElse">Where from?</label><input type="text" id="howElse" maxlength="40" placeholder="Book club, the climbing gym, next door…"></div>
-<fieldset class="f" id="bring-f"><legend class="lab">Bringing a +1?</legend><div class="chips" id="bring"></div><span class="hint">Mostly for parents and family who come along but don't swap gifts. Anyone who'll bring a gift should send their own letter, so the elves draw them too.</span></fieldset>
-<div class="fam" id="fam" hidden><p class="hint">A +1 comes along to the party but isn't in the draw, so they don't need to buy anything. Tell the host what they like and the host will get them something.</p><div class="famrows" id="famrows"></div><button type="button" class="addfam" id="addfam">Add another +1</button></div>
+<fieldset class="f" id="bring-f"><legend class="lab">Bringing a +1?</legend><div class="chips" id="bring"></div><span class="hint">Someone coming along with you: a partner, a friend, a parent.</span></fieldset>
+<fieldset class="f" id="swap-f" hidden><legend class="lab">Will your +1 swap gifts too?</legend><div class="chips" id="swap"></div><span class="hint">Swapping means the elves draw them a name to shop for, and a Secret Santa shops for them.</span></fieldset>
+<div class="fam" id="swapbox" hidden><p><b>Lovely!</b> To be in the swap, your +1 sends their own letter, so the elves can draw them a giftee and a Santa can shop for them. It only takes a few minutes.</p><p class="btns"><button type="button" class="btn next sm" id="share-invite">Send them the invite</button></p><p class="hint" id="swap-more"></p><button type="button" class="addfam" id="addfam-other">Also bringing someone who won't swap?</button></div>
+<div class="fam" id="fam" hidden><p class="hint" id="fam-hint">A +1 comes along to the party but isn't in the draw, so they don't need to buy anything.</p><div class="famrows" id="famrows"></div><button type="button" class="addfam" id="addfam">Add another +1</button></div>
 </section>
 
 <section class="step" aria-labelledby="h1s" hidden>
@@ -96,8 +98,12 @@
 <section class="sent parch" id="sent" aria-labelledby="hs" hidden>
 <h2 id="hs" tabindex="-1">Your owl is on its way</h2>
 <p id="sent-p">Your letter is with <span id="sent-host">the host</span>. Once they let you in, your page shows it.</p>
-<p><b>This is your private link.</b> Keep it somewhere safe: it's how you come back to see your giftee after the draw. Anyone with it can see your page.</p>
-<div class="linkbox"><input type="text" id="mylink" readonly aria-label="Your private link"><button type="button" class="btn next sm" id="copy">Copy</button></div>
+<h3>Now save your private link</h3>
+<p>It's your key: the only way back to your page, and where you'll see who you're shopping for after the draw. Anyone with it can open your page, so send it only to yourself.</p>
+<div class="linkbox"><input type="text" id="mylink" readonly aria-label="Your private link"><button type="button" class="btn back sm" id="copy">Copy</button></div>
+<div id="keep"></div>
+<p class="muted small" id="kept-p" hidden>Saved. Open it from there whenever you need your page.</p>
+<p class="banner" id="keep-nudge" hidden>One thing first: have you saved your link? Without it, you can't see your giftee after the draw.</p>
 <p class="btns" style="margin-top:16px"><a class="btn back" id="open-me" href="#">Open my page</a></p>
 </section>
 </div>

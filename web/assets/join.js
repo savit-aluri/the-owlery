@@ -1,5 +1,5 @@
 // The join page: a five-step letter, sealed and carried off by an owl.
-import {$, api, at, burst, hostVerb, copy, day, esc, flyOwl, fragment, money, newLink, reduce, remember, saved, sealSvg, setup, sha256hex, shake, siteUrl, when} from './common.js';
+import {$, api, at, burst, hostVerb, copy, day, esc, flyOwl, fragment, isKept, keepHtml, markKept, money, newLink, reduce, remember, saved, sealSvg, setup, sha256hex, shake, siteUrl, toast, when, wireKeep} from './common.js';
 import {answered, avoidHtml, howHtml, pairsHtml, promptsHtml, readProfile, relHtml, shopsHtml, slidersHtml, total} from './letter.js';
 
 setup();
@@ -50,7 +50,7 @@ async function main() {
   const mine = saved().find(s => s.kind === 'guest' && s.slug === slug);
   if (ev.status !== 'OPEN') {
     notice('Sign-ups have closed', `${ev.hostName} ${hostVerb(ev.hostName, 'has', 'have')} closed sign-ups for this party.`,
-      mine ? `<a href="${esc(mine.url)}">Open your page</a>` : 'If you already sent a letter, open the private link you got when you sent it.');
+      mine ? `<a href="${esc(mine.url)}">Open your page</a>` : `If you already sent a letter, open the private link you got when you sent it. Lost it? Ask ${esc(ev.hostName)}: ${hostVerb(ev.hostName, 'they', 'they')} can send you a new one from ${hostVerb(ev.hostName, 'their', 'their')} page.`);
     return;
   }
   if (ev.listOnly && !guestList.length) {
@@ -58,11 +58,17 @@ async function main() {
       mine ? `<a href="${esc(mine.url)}">Open your page</a>` : '');
     return;
   }
-  if (mine) {
-    $('already').innerHTML = `You've already sent a letter from this device. <a href="${esc(mine.url)}">Open your page</a>, or write a new one for someone else.`;
-    $('already').hidden = false;
-  }
   letter(ev, schema, guestList);
+  if (mine) {  // they've been here before: take them to their page first
+    notice(`Welcome back${mine.name ? `, ${mine.name}` : ''}!`, "You've already sent your letter for this party.",
+      `<span class="btns"><a class="btn next sm" href="${esc(mine.url)}">Open my page</a><button type="button" class="btn back sm" id="another">Write a letter for someone else</button></span>`);
+    $('letter').hidden = true;
+    $('another').addEventListener('click', () => {
+      $('notice').hidden = true;
+      $('letter').hidden = false;
+      $('prog').hidden = false;
+    });
+  }
 }
 
 function letter(ev, schema, guestList) {
@@ -88,6 +94,31 @@ function letter(ev, schema, guestList) {
   let famN = 0;
   if (!ev.allowFamily) $('bring-f').hidden = true;
   $('bring').innerHTML = ['Just me', 'Bringing a +1'].map(v => `<label class="opt"><input type="radio" name="bring" value="${v}"><span>${v}</span></label>`).join('');
+  // Most people who bring a partner expect them to be in the swap. Ask, and send swappers to their own letter.
+  const host = esc(ev.hostName), swapBox = $('swapbox');
+  $('swap').innerHTML = [['yes', "Yes, they'd like to swap"], ['no', 'No, just coming along']]
+    .map(([val, text]) => `<label class="opt"><input type="radio" name="swap" value="${val}"><span>${text}</span></label>`).join('');
+  $('fam-hint').innerHTML = `Lovely. A +1 comes along without being drawn, so they don't need to buy anything. ${host} ${hostVerb(ev.hostName, 'gets', 'get')} them a little something, so tell ${host} what they like.`;
+  $('swap-more').innerHTML = [
+    ev.listOnly ? `${host} ${hostVerb(ev.hostName, 'has', 'have')} a guest list, so ask ${host} to add their name first.` : '',
+    `Sign-ups close on ${esc(day(ev.closeAt, ev.tz))}.`,
+    `If you two are a couple, ask ${host} to keep you from drawing each other.`,
+  ].filter(Boolean).join(' ');
+  $('share-invite').addEventListener('click', async () => {
+    const url = `${siteUrl('join.html')}#${slug}`;
+    if (navigator.share) {
+      try { await navigator.share({title: ev.title, text: `You're invited to ${ev.title}! Send your own letter here, so the elves draw you into the Secret Santa too.`, url}); return; }
+      catch (ex) { if (ex.name === 'AbortError') return; }
+    }
+    await copy(url);
+    toast('Invite link copied: send it to them');
+  });
+  $('addfam-other').addEventListener('click', () => {
+    $('addfam-other').hidden = true;
+    famBox.hidden = false;
+    if (!famRows.children.length) addRow();
+    famRows.querySelector('[data-fam="name"]').focus();
+  });
   const addRow = () => {
     if (famRows.children.length >= schema.maxFamily) return;
     const i = famN++;
@@ -133,7 +164,8 @@ function letter(ev, schema, guestList) {
     const rows = [
       ['Name', myName()],
       [`Knows ${ev.hostName} from`, howText()],
-      ['Bringing', famList().map(f => f.name + (f.rel ? ` (${f.rel})` : '') + (f.likes ? `, likes ${f.likes}` : '')).join('; ') || 'Just themselves'],
+      ['Bringing', famList().map(f => f.name + (f.rel ? ` (${f.rel})` : '') + (f.likes ? `, likes ${f.likes}` : '')).join('; ')
+        || (v('swap') === 'yes' && v('bring') === 'Bringing a +1' ? 'Just themselves. Their +1 is sending their own letter.' : 'Just themselves')],
       ['Could lose an afternoon in', p.shop],
       ['Pensieve', `${answered(p, schema)} of ${total(schema)} answered`],
       ['Owl never carries', nos.join(', ') || 'Nothing listed'],
@@ -144,6 +176,7 @@ function letter(ev, schema, guestList) {
     if (step !== 0) return true;
     const nm = myName();
     const msg = !nm ? (ev.listOnly ? 'Pick your name first.' : 'Tell us what to call you first.')
+      : v('bring') === 'Bringing a +1' && !v('swap') ? 'Tell us if your +1 will swap gifts too.'
       : famList().some(f => !f.name) ? "Add a name for each +1 you're bringing." : '';
     if (msg) { shake(err, msg); if (!nm && !ev.listOnly) $('nm').focus(); } else err.textContent = '';
     return !msg;
@@ -180,9 +213,14 @@ function letter(ev, schema, guestList) {
       $('howElse-f').hidden = v('how') !== 'Somewhere else';
       if (!$('howElse-f').hidden) $('howElse').focus();
     }
-    if (e.target.name === 'bring') {
-      famBox.hidden = v('bring') !== 'Bringing a +1';
+    if (e.target.name === 'bring' || e.target.name === 'swap') {
+      const bringing = v('bring') === 'Bringing a +1', swap = v('swap');
+      $('swap-f').hidden = !bringing;
+      swapBox.hidden = !bringing || swap !== 'yes';
+      if (e.target.name === 'swap' && swap === 'yes') $('addfam-other').hidden = false;
+      famBox.hidden = !bringing || !(swap === 'no' || (swap === 'yes' && $('addfam-other').hidden));
       if (!famBox.hidden && !famRows.children.length) addRow();
+      if (e.target.name === 'swap') err.textContent = '';
     }
   });
 
@@ -226,6 +264,23 @@ function letter(ev, schema, guestList) {
       sent.hidden = false;
       $('mylink').value = url;
       $('open-me').href = url;
+      $('keep').innerHTML = keepHtml(url, ev.title, {withCopy: false});  // Copy sits next to the link
+      const kept = () => {
+        $('keep-nudge').hidden = true;
+        $('kept-p').hidden = false;
+        $('open-me').textContent = 'Open my page';
+      };
+      wireKeep($('keep'), url, ev.title, kept);
+      $('copy').addEventListener('click', async () => { if (await copy(url)) { markKept(url); kept(); } else $('mylink').select(); });
+      // One gentle check before they leave without saving it.
+      let nudged = false;
+      $('open-me').addEventListener('click', e => {
+        if (isKept(url) || nudged) return;
+        e.preventDefault();
+        nudged = true;
+        $('keep-nudge').hidden = false;
+        $('open-me').textContent = 'Open my page anyway';
+      });
       sent.classList.remove('in-f'); void sent.offsetWidth; sent.classList.add('in-f');
       const inNow = joined && joined.status === 'APPROVED';
       if (inNow) $('sent-p').textContent = `You're on ${ev.hostName}'s list, so you're in. Your page shows your giftee once the elves draw.`;
@@ -234,7 +289,6 @@ function letter(ev, schema, guestList) {
       $('hs').focus({preventScroll: true});
     }, reduce ? 0 : 1100);
   });
-  $('copy').addEventListener('click', () => copy($('mylink').value));
   paint();
 }
 

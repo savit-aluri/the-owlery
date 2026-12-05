@@ -67,10 +67,50 @@ export function saved() {
 }
 export function remember(entry) {
   try {
-    const list = saved().filter(e => e.url !== entry.url);
-    list.unshift({...entry, at: Date.now()});
+    const all = saved(), old = all.find(e => e.url === entry.url);
+    const list = all.filter(e => e !== old);
+    list.unshift({...old, ...entry, at: Date.now()});
     localStorage.setItem(SAVED, JSON.stringify(list.slice(0, 20)));
   } catch { /* private mode: nothing saved */ }
+}
+
+// One person can have several roles in a party (a co-host who's also in the draw), each with its own link.
+// Under the page's heading, link to the others this device knows, so they can switch in one tap.
+const ROLE = {host: 'your host page', 'co-host': 'your co-host page', guest: 'your guest page'};
+export function otherRoles(slug, url) {
+  const others = saved().filter(e => e.slug === slug && e.url !== url && ROLE[e.kind]);
+  if (!others.length) return;
+  const links = others.map(e => `<a href="${esc(e.url)}">${ROLE[e.kind]}${e.kind === 'guest' && e.name ? ` (${esc(e.name)})` : ''}</a>`);
+  document.querySelector('.hd')?.insertAdjacentHTML('beforeend', `<p class="muted small roles">Also yours for this party: ${links.join(' · ')}</p>`);
+}
+
+// ---------- keeping a private link somewhere safe ----------
+// The phone's share menu (Messages, WhatsApp, Notes), the person's own mail app, or a copy. The site never sees
+// where it goes. Once they've used one (or said they've saved it), this device stops reminding them.
+export const isKept = url => saved().some(e => e.url === url && e.kept);
+export function markKept(url) {
+  try {
+    const list = saved();
+    const e = list.find(x => x.url === url);
+    if (e) { e.kept = true; localStorage.setItem(SAVED, JSON.stringify(list)); }
+  } catch { /* fine */ }
+}
+const keepMail = (url, title) => 'mailto:?subject=' + encodeURIComponent(`My Secret Santa page: ${title}`) + '&body='
+  + encodeURIComponent(`My private link for ${title}. It's my key, so I keep it to myself:\n\n${url}`);
+export const keepHtml = (url, title, {withCopy = true} = {}) => `<p class="btns keep">${navigator.share
+  ? '<button type="button" class="btn next sm" data-keep="share">Text it to myself</button>' : ''}<a class="btn ${navigator.share ? 'back' : 'next'} sm" data-keep="mail" href="${esc(keepMail(url, title))}">Email it to myself</a>${withCopy ? '<button type="button" class="btn back sm" data-keep="copy">Copy</button>' : ''}</p>`;
+export function wireKeep(root, url, title, onKept = () => {}) {
+  root.addEventListener('click', async e => {
+    const b = e.target.closest('[data-keep]');
+    if (!b) return;
+    if (b.dataset.keep === 'mail') { markKept(url); onKept(); return; }  // the mail app opens from the link
+    if (b.dataset.keep === 'share') {
+      try { await navigator.share({title: `My Secret Santa page: ${title}`, text: `My private link for ${title}. It's my key, so I keep it to myself.`, url}); }
+      catch (ex) { if (ex.name === 'AbortError' || !await copy(url)) return; }
+    } else if (!await copy(url)) return;  // copying was blocked: keep the reminder up
+    markKept(url);
+    onKept();
+  });
 }
 
 // ---------- dates ----------
@@ -138,8 +178,8 @@ export function shake(el, text) {
 }
 
 export async function copy(text) {
-  try { await navigator.clipboard.writeText(text); toast('Copied'); }
-  catch { toast('Select the link and copy it'); }
+  try { await navigator.clipboard.writeText(text); toast('Copied'); return true; }
+  catch { toast('Select the link and copy it'); return false; }
 }
 
 // ---------- the enchanted ceiling ----------

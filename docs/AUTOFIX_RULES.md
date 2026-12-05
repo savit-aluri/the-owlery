@@ -72,9 +72,15 @@ After the script and the tests pass, two separate AI reviewers read only the cha
 At most 3 fixes a day, one at a time. Only the `main` branch can deploy, through a GitHub environment that holds the only deploy role. After a fix goes live it's watched for 15 minutes, and a new alarm or two failed site checks roll back the pages, the server code and the commit by themselves. The owner gets an email for every outcome, and one setting (`AUTOFIX_ENABLED`) turns the auto-fixer off.
 *Checked by the workflow and the script.*
 
+### R11. Every change is backward compatible
+
+*Protects:* everyone mid-party: links already sent, pages already open, answers already saved.
+A fix must keep working with everything that exists before it ships: every host, co-host and guest link already sent; pages still open in someone's browser, which keep running the old scripts against the new server until they reload; the data already in the table; and what browsers remember on the device. So it may add to the site's names (API fields, error codes, pages, the elements the pages look up, the keys browsers keep) but never rename or remove one.
+*Checked by the script and by both reviewers:* in the code that ships, a name the old code used that disappears from its file needs a human: quoted keys and error codes in the server code and the pages' scripts, API paths, element ids and form names, and links between pages.
+
 ## What always needs a human
 
-Any change to stored data or its shape, to who can see or do what, to the draw, to limits or costs, to privacy, logging or deletion, any new feature, any new dependency or outside service, and any change to the stack, permissions, scripts, workflows or these rules.
+Anything that isn't backward compatible, any change to stored data or its shape, to who can see or do what, to the draw, to limits or costs, to privacy, logging or deletion, any new feature, any new dependency or outside service, and any change to the stack, permissions, scripts, workflows or these rules.
 
 ## Changing the rules
 

@@ -69,6 +69,7 @@ RULES = {
     "R8": "No secrets",
     "R9": "Two independent reviewers must agree",
     "R10": "Watched, reversible and capped",
+    "R11": "Every change is backward compatible",
 }
 # Files no fix may touch, even inside ALLOWED.
 FORBIDDEN = {
@@ -105,6 +106,14 @@ LIMIT_LINES: List[Tuple[str, List[str], str]] = [
     ("R3", HTML, r"<[^>]*\s(maxlength|min|max|required)\b"),
 ]
 LIMIT_TOKENS = r"\d[\d_]*|\b(?:maxlength|min|max|required)\b"
+# R11: names that links already sent, pages already open (old scripts, new server) or saved data depend on. A fix
+# may use them anywhere, or add new ones, but a name in a removed line must still be in its file after the fix.
+COMPAT: List[Tuple[List[str], str]] = [
+    (PY + JS, r"[\"']([A-Za-z_][\w:#.-]{0,40})[\"']"),  # API fields, error codes, storage keys, element ids
+    (JS, r"[`'\"](/[\w/${}.-]+)[`'\"]"),                 # API paths
+    (HTML, r"\b(?:id|name|for)=\"([^\"]+)\""),            # what the scripts look up
+    (HTML, r"\bhref=\"([\w-]+\.html)"),                  # links between pages
+]
 
 
 # ---------- helpers ----------
@@ -220,7 +229,7 @@ The bug, as described by an automated triage of a user's report (a claim to chec
 Do this:
 1. Find the cause in the code. If it isn't a bug (the site works as docs/SPEC.md says), you can't find a cause,
    or fixing it would break any hard rule (stored data, who can see what, limits, privacy and logs, anything
-   new from outside, the rules themselves), change nothing and end with: NOT_FIXABLE: <why> (name the rule,
+   new from outside, the rules themselves, backward compatibility), change nothing and end with: NOT_FIXABLE: <why> (name the rule,
    e.g. R1, when one is the reason).
 2. Write a test that fails now because of the bug and passes once it's fixed:
    - server code: pytest in backend/tests/test_*.py (see backend/tests/conftest.py for the helpers);
@@ -251,8 +260,10 @@ def rule(rid: str, text: str) -> str:
     return f"{rid} ({RULES[rid]}): {text}"
 
 
-def diff_problems(files: List[Tuple[str, str]], diff: str, lines: int = 0) -> List[str]:
+def diff_problems(files: List[Tuple[str, str]], diff: str, lines: int = 0,
+                  after: Optional[Dict[str, str]] = None) -> List[str]:
     """The hard rules the script can check (docs/AUTOFIX_RULES.md), on the changed files and a -U0 diff.
+    `after` holds the changed files as they'd ship (without it, only the diff's added lines count).
     Pure, so the tests can feed it any change. Every problem names its rule and means: a human decides."""
     if not files:
         return [rule("R7", "the fixer changed nothing.")]
@@ -272,6 +283,8 @@ def diff_problems(files: List[Tuple[str, str]], diff: str, lines: int = 0) -> Li
         problems.append(rule("R7", f"the change is {lines} lines; a fix may be at most {MAX_LINES}."))
     current = ""
     limits: Dict[Tuple[str, str], Dict[bool, List[str]]] = {}
+    used: Dict[str, set] = {}  # R11: names in removed lines, per file
+    new_text: Dict[str, List[str]] = {}
     for line in diff.splitlines():
         if line.startswith(("--- a/", "+++ b/")):
             current = line[6:]
@@ -290,6 +303,12 @@ def diff_problems(files: List[Tuple[str, str]], diff: str, lines: int = 0) -> Li
             if matches(current, where) and re.search(pattern, text):
                 limits.setdefault((rid, current), {True: [], False: []})[added] += re.findall(LIMIT_TOKENS, text)
         if added:
+            new_text.setdefault(current, []).append(text)
+        else:
+            for where, pattern in COMPAT:
+                if matches(current, where):
+                    used.setdefault(current, set()).update(re.findall(pattern, text))
+        if added:
             kind = current.rsplit(".", 1)[-1]
             kind = "js" if kind in ("js", "mjs") else kind
             for pattern in RISKY.get(kind, []):
@@ -298,6 +317,12 @@ def diff_problems(files: List[Tuple[str, str]], diff: str, lines: int = 0) -> Li
     for (rid, path), seen in limits.items():
         if sorted(seen[True]) != sorted(seen[False]):
             problems.append(rule(rid, f"{path}: changes a limit (before {sorted(seen[False])}, after {sorted(seen[True])})."))
+    for path, names in used.items():
+        kept = after[path] if after is not None and path in after else "\n".join(new_text.get(path, []))
+        gone = sorted(n for n in names if not re.search(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", kept))
+        if gone:
+            problems.append(rule("R11", f"{path}: needs a human: {', '.join(gone[:5])} would disappear, and links "
+                                        f"already sent, pages already open or saved data may still use them."))
     return sorted(set(problems))
 
 
@@ -314,7 +339,9 @@ def static_problems(cwd: Path) -> Tuple[List[str], List[str]]:
         lines += int(added) + int(removed)
     diff = run(["git", "diff", "--cached", "-U0", "HEAD"], cwd=cwd, quiet=True).stdout
     tests = [p for _, p in files if matches(p, TESTS)]
-    return sorted(set(diff_problems(files, diff, lines) + binary)), tests
+    after = {p: (cwd / p).read_text(errors="replace") for _, p in files
+             if matches(p, PY + JS + HTML) and (cwd / p).is_file()}
+    return sorted(set(diff_problems(files, diff, lines, after) + binary)), tests
 
 
 def run_tests(cwd: Path, py: List[str], js: List[str]) -> Tuple[bool, str]:
@@ -390,7 +417,8 @@ REVIEWERS = {
     "scope": "correctness and scope. Approve only if the change fixes exactly the bug in the title, the fix is "
              "correct, the new test really shows the bug, every line serves the fix, and nothing else changes for "
              "hosts and guests: no new feature, no wording changed beyond the bug, no data deleted, nothing a host "
-             "or guest would be surprised by.",
+             "or guest would be surprised by, and everything stays backward compatible: links already sent, pages "
+             "already open in a browser (old scripts talking to the new server) and data already saved keep working.",
 }
 REVIEW_SCHEMA = {
     "type": "object",

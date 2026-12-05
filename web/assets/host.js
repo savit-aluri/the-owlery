@@ -2,7 +2,7 @@
 // see who has whom, the +1 shopping list, the socks and the collaborators.
 // A collaborator opens the same page with their own link and sees less: the API leaves out
 // everything they can't use, and this script hides the empty sections.
-import {$, api, browserZone, burst, copy, esc, fragment, freeElves, money, newLink, remember, SOCK, setup, sha256hex, shake, siteUrl, sockLine, toast, toLocalInput, toUtc, when, at, hostVerb, zoneName} from './common.js';
+import {$, api, browserZone, burst, copy, day, esc, otherRoles, fragment, freeElves, money, newLink, remember, SOCK, setup, sha256hex, shake, siteUrl, sockLine, toast, toLocalInput, toUtc, when, at, hostVerb, zoneName} from './common.js';
 
 setup({candles: 18});
 const link = fragment();
@@ -35,6 +35,7 @@ function render() {
   const kind = host ? "Host's page" : "Co-host's page";
   document.title = `${ev.title} · ${kind}`;
   remember({kind: host ? 'host' : 'co-host', slug: ev.slug, title: ev.title, url: location.href});
+  if (!document.querySelector('.roles')) otherRoles(ev.slug, location.href);
   $('kicker').textContent = kind;
   $('title').textContent = ev.title;
   $('facts').innerHTML = [`Event: ${at(ev.partyAt, ev.tz)}`, `At ${ev.where}`, `Gifts up to ${money(ev.budget, ev.currency)}`]
@@ -249,8 +250,18 @@ function plusIdeas(p) {
   return `${list}<p class="btns">${button}</p><p class="err" data-plus-err="${p.pid}" aria-live="polite"></p>`;
 }
 
+// Partners and friends who came as +1s may have expected to be in the swap. While sign-ups are open, say so.
+function plusNote() {
+  const ev = view.event;
+  const maybe = view.plusOnes.filter(p => ['Partner', 'Friend'].includes(p.rel) && (p.status === 'APPROVED' || p.status === 'PENDING'));
+  if (ev.status !== 'OPEN' || !maybe.length) return '';
+  const who = [...new Set(maybe.map(p => p.bringerName))].map(esc).join(', ');
+  return `<p class="banner">${maybe.length} ${maybe.length === 1 ? '+1 is a partner or friend' : '+1s are partners or friends'} (brought by ${who}). Some guests expect them to be in the swap. Before sign-ups close on ${esc(day(ev.closeAt, ev.tz))}, it's worth checking: a +1 who wants to swap sends their own letter${ev.listOnly ? ' (add their name to your guest list first)' : ''}, and then you take them off as a +1. Their guest's page explains this too.</p>`;
+}
+
 function renderPlus() {
   const list = view.plusOnes;
+  $('plus-note').innerHTML = plusNote();
   $('plus').innerHTML = list.length
     ? list.map(p => `<li><div class="who"><b>${esc(p.name)}</b>${p.rel ? ` <span class="muted">${esc(p.bringerName)}'s ${esc(p.rel.toLowerCase())}</span>` : ` <span class="muted">with ${esc(p.bringerName)}</span>`} <span class="pill ${p.status}">${STATUS[p.status]}</span></div><p class="likes"><b>Likes:</b> ${esc(p.likes || 'Not given. Ask their guest!')}</p>${plusIdeas(p)}</li>`).join('')
     : '<li class="muted">No +1s yet.</li>';
