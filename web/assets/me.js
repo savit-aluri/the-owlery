@@ -1,6 +1,6 @@
 // A guest's private page: where they stand, who they're shopping for, AI ideas, their socks
 // for the elves, editing their answers, and one candle in the sky that isn't lit.
-import {$, api, at, burst, copy, hostVerb, day, esc, fragment, freeElves, isKept, keepHtml, markKept, money, otherRoles, reduce, remember, siteUrl, SOCK, setup, shake, sockLine, toast, when, wireKeep} from './common.js';
+import {$, api, at, burst, copy, hostVerb, day, esc, fragment, freeElves, keepCard, money, otherRoles, reduce, remember, siteUrl, SOCK, setup, shake, sockLine, toast, when} from './common.js';
 import {avoidHtml, pairsHtml, pensieveView, promptsHtml, readProfile, relHtml, shopsHtml, slidersHtml} from './letter.js';
 
 const candle = setup({unlit: true});
@@ -40,6 +40,7 @@ function render() {
     .map(f => `<li>${esc(f)}</li>`).join('') + (ev.notes ? `<li>${esc(ev.notes)}</li>` : '');
   $('app').hidden = false;
   renderKeep();
+  renderCode();
   renderStatus();
   renderGiving();
   renderSocks();
@@ -49,17 +50,56 @@ const drawLine = ev => ev.drawAt
   ? `The elves draw names on ${esc(when(ev.drawAt, ev.tz))}.`
   : `The elves draw names once sign-ups close on ${esc(day(ev.closeAt, ev.tz))}.`;
 
-// Until they've saved this page's address somewhere, remind them: it's the only way back in.
+// Until they've saved this page's address somewhere, remind them: it's their key.
 function renderKeep() {
-  const card = $('keep-card'), url = location.href, ev = data.event;
-  if (isKept(url)) { card.hidden = true; return; }
+  const ev = data.event;
   const after = ev.status === 'DRAWN' ? "it's where you see who you're shopping for" : "after the draw, it's where you'll see who you're shopping for";
-  card.innerHTML = `<h2 id="keep-h">Keep this page's link</h2><p>This page's address is your key. It's the only way back in, and ${after}. Send it to yourself so it's easy to find.</p>${keepHtml(url, ev.title)}<p><button type="button" class="btn back sm" id="kept-already">I've already saved it</button></p>`;
-  card.hidden = false;
-  const done = () => { card.hidden = true; toast('Saved. Open it from there whenever you need this page.'); };
-  wireKeep(card, url, ev.title, done);
-  $('kept-already').addEventListener('click', () => { markKept(url); card.hidden = true; });
+  keepCard($('keep-card'), location.href, ev.title, "Keep this page's link",
+    `This page's address is your key, and ${after}. Send it to yourself so it's easy to find.`);
 }
+
+// Their name and a 4-digit code bring them back here from any browser. Letters sent before codes have none yet.
+function renderCode(change = false) {
+  const card = $('code-card'), me = data.me;
+  const can = me.status === 'PENDING' || me.status === 'APPROVED';
+  $('code-line').hidden = !can || !me.hasCode || !card.hidden;
+  if (!can) { card.hidden = true; delete card.dataset.open; return; }
+  if (card.dataset.open) return;  // keep what they're typing when the page redraws
+  if (me.hasCode && !change) { card.hidden = true; return; }
+  card.dataset.open = '1';
+  card.innerHTML = `<h2 id="code-h" tabindex="-1">${me.hasCode ? 'Change your 4-digit code' : 'Pick a 4-digit code'}</h2>
+    <p>Lost this link, or on another phone? Open the party's invitation, tap "Find my page", and your name and this code bring you back here.</p>
+    <div class="f"><label class="lab" for="code-new">Your code</label><input type="text" id="code-new" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="0000"><span class="hint">Something you'll remember, but not your bank PIN.</span></div>
+    <p class="err" id="code-err" aria-live="polite"></p>
+    <p class="btns"><button type="button" class="btn next sm" id="code-save">Save my code</button>${me.hasCode ? '<button type="button" class="btn back sm" id="code-cancel">Cancel</button>' : ''}</p>`;
+  card.hidden = false;
+  $('code-line').hidden = true;
+}
+
+const closeCode = () => { const card = $('code-card'); card.hidden = true; delete card.dataset.open; renderCode(); };
+$('code-change').addEventListener('click', () => {
+  renderCode(true);
+  $('code-card').scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  $('code-h').focus({preventScroll: true});
+});
+let savingCode = false;
+const saveCode = async () => {
+  const code = $('code-new').value.trim(), err = $('code-err');
+  if (!/^[0-9]{4}$/.test(code)) { shake(err, 'Your code is 4 digits.'); $('code-new').focus(); return; }
+  if (savingCode) return;
+  savingCode = true;
+  try {
+    await call('PUT', '/me/code', {code});
+    data.me.hasCode = true;
+    closeCode();
+    toast('Saved. Your name and this code bring you back here.');
+  } catch (ex) { shake(err, ex.message); } finally { savingCode = false; }
+};
+$('code-card').addEventListener('click', e => {
+  if (e.target.closest('#code-save')) saveCode();
+  if (e.target.closest('#code-cancel')) closeCode();
+});
+$('code-card').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'code-new') { e.preventDefault(); saveCode(); } });
 
 // A partner or friend who came as a +1 often expected to be in the swap. While sign-ups are open, say how.
 const SWAPPERS = ['Partner', 'Friend'];
@@ -78,8 +118,13 @@ function renderStatus() {
   const famLine = fam.length ? `<p>Your +1s coming along (not in the draw: ${esc(ev.hostName)} ${hostVerb(ev.hostName, 'gets', 'get')} them a gift): ${fam.map(f => `${esc(f.name)}${f.rel ? ` (${esc(f.rel.toLowerCase())})` : ''}`).join(', ')}.</p>${swapNote(ev, me, fam)}` : '';
   let h, p;
   if (me.status === 'PENDING') {
-    h = `Your letter is with ${esc(ev.hostName)}`;
-    p = `<p>Once they let you in, this page says so. ${drawLine(ev)}</p>${famLine}`;
+    const host = esc(ev.hostName);
+    h = `Your letter is with ${host}`;
+    p = ev.status === 'DRAWN'
+      ? `<p>The elves drew names before ${host} let you in, so you're not in this draw yet. ${host} can still let you in and draw again: send ${hostVerb(ev.hostName, 'them', 'them')} a message so they know you're waiting.</p>${famLine}`
+      : ev.status === 'LOCKED'
+      ? `<p>Sign-ups have closed, and ${host} ${hostVerb(ev.hostName, "hasn't", "haven't")} let you in yet. Only guests who are in when the elves draw get a giftee${ev.drawAt ? `, and the elves draw on ${esc(when(ev.drawAt, ev.tz))}` : ''}. Send ${host} a quick message so they know you're waiting.</p>${famLine}`
+      : `<p>Once they let you in, this page says so. ${drawLine(ev)}</p>${famLine}`;
   } else if (me.status === 'REJECTED') {
     h = "Not this time";
     p = `<p>${esc(ev.hostName)} couldn't fit you in this year. Your answers will be deleted after the party.</p>`;

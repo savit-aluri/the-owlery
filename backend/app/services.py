@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import secrets
 import time
@@ -32,6 +33,20 @@ BACKSTOP_DAYS = 400  # item TTL safety net; the sweeper deletes a party 30 days 
 SECRET_KEY = "the-unlit-candle"
 PUBLIC_FIELDS = ["title", "hostName", "where", "notes", "partyAt", "closeAt", "drawAt", "tz", "budget", "currency",
                  "allowFamily", "listOnly"]
+
+
+FIND_TRIES = 5      # wrong codes for one guest before only the host can help (5 in 10,000 to guess)
+FIND_PER_IP = 20    # tries at finding a page, per IP per hour
+CODE_RE = re.compile(r"^[0-9]{4}$")
+
+
+def find_code(raw: Any) -> str:
+    """A guest's 4-digit code for finding their page from another browser; "" when they didn't pick one."""
+    if raw in (None, ""):
+        return ""
+    if not isinstance(raw, str) or not CODE_RE.match(raw.strip()):
+        raise bad("Your code is 4 digits.")
+    return raw.strip()
 
 
 def sha(text: str) -> str:
@@ -380,10 +395,11 @@ class GuestService(Base):
         self.limiter.hit(f"join#{ip}", 20, 3600)
         meta = self.events.by_slug(slug)
         if not isinstance(body, dict) or set(body) - {"tokenHash", "name", "how", "howElse", "family", "profile",
-                                                      "aiConsent"}:
+                                                      "aiConsent", "findCode"}:
             raise bad("Unexpected request.")
         th = S.token_hash(body.get("tokenHash"))
         name = S.clean(body.get("name"), "Your name", 40, required=True)
+        code = find_code(body.get("findCode"))  # optional: pages from before codes don't send one
         listed = bool(meta.get("listOnly"))
         if listed:  # only names on the host's list, spelled as the host wrote them; they're in straight away
             on_list = {n.casefold(): n for n in meta.get("guestList", [])}
@@ -418,7 +434,8 @@ class GuestService(Base):
                            cond="attribute_not_exists(pk)"),
             self.db.op_put({"pk": ev(eid), "sk": f"PERSON#{pid}", "pid": pid, "kind": "guest", "name": name,
                             "how": how, "howElse": how_else, "status": status, "profile": profile, "profileVersion": 1,
-                            "aiConsent": consent, "tokenHash": th, "createdAt": now, "ttl": ttl}),
+                            "aiConsent": consent, "tokenHash": th, "createdAt": now, "ttl": ttl,
+                            **({"findHash": self._code_hash(eid, pid, code)} if code else {})}),
         ]
         for member in family:
             fid = secrets.token_hex(6)
@@ -470,7 +487,7 @@ class GuestService(Base):
             "event": public_event(meta), "schema": S.schema_json(),
             "me": {"pid": pid, "name": me["name"], "how": how_of(me), "status": me["status"],
                    "profile": me.get("profile", {}), "profileVersion": int(me["profileVersion"]),
-                   "aiConsent": bool(me.get("aiConsent")),
+                   "aiConsent": bool(me.get("aiConsent")), "hasCode": bool(me.get("findHash")),
                    "family": [{"pid": f["pid"], "name": f["name"], "rel": f.get("rel", ""), "likes": f.get("likes", ""),
                                "status": f["status"]} for f in family]},
             "giving": [], "secret": None,
@@ -488,6 +505,73 @@ class GuestService(Base):
         if found:
             out["secret"] = {"rank": int(found["rank"]), "prize": meta.get("prize", "")}
         return out
+
+    # ---------- finding your page from another browser ----------
+    def _code_hash(self, eid: str, pid: str, code: str) -> str:
+        """Kept scrambled with a secret that isn't in the table, so the table alone never gives a code away."""
+        key = (self.settings.origin_secret or "owlery-find").encode()
+        return hmac.new(key, f"{eid}:{pid}:{code}".encode(), hashlib.sha256).hexdigest()
+
+    def set_code(self, token: str, body: Any) -> Dict[str, Any]:
+        """Pick (or change) the 4-digit code from your page. It also clears any wrong tries."""
+        _, meta, _, me = self._me(token)
+        if me["status"] not in ("PENDING", "APPROVED"):
+            raise ApiError(403, "not_in", "Your letter can't be changed any more.")
+        if not isinstance(body, dict) or set(body) - {"code"}:
+            raise bad("Unexpected request.")
+        code = find_code(body.get("code"))
+        if not code:
+            raise bad("Pick a 4-digit code.")
+        self.db.update(ev(meta["eid"]), f"PERSON#{me['pid']}", "SET findHash = :h, findFails = :z",
+                       values={":h": self._code_hash(meta["eid"], me["pid"], code), ":z": 0})
+        metrics.event("find_code_set")
+        return {"hasCode": True}
+
+    def find(self, slug: str, body: Any, ip: str) -> Dict[str, Any]:
+        """Your name and code bring you back to your page from any browser. The browser makes a new private link,
+        as when the host gives you one, and the old link stops working in the same step. A wrong name and a wrong
+        code get the same answer; after FIND_TRIES wrong codes for a name, only the host can help."""
+        self.limiter.hit(f"find#{ip}", FIND_PER_IP, HOUR, "Too many tries.")
+        meta = self.events.by_slug(slug)
+        if not isinstance(body, dict) or set(body) - {"name", "code", "tokenHash"}:
+            raise bad("Unexpected request.")
+        th = S.token_hash(body.get("tokenHash"))
+        name = S.clean(body.get("name"), "Your name", 40, required=True)
+        code = find_code(body.get("code"))
+        if not code:
+            raise bad("Type your 4-digit code.")
+        eid, host = meta["eid"], meta["hostName"]
+        nope = ApiError(403, "no_match", f"That name and code don't match. Use your name as you sent it, or ask "
+                                         f"{host} for a new link.")
+        slot = self.db.get(ev(eid), f"NAME#{name.casefold()}")
+        person = slot and self.db.get(ev(eid), f"PERSON#{slot['pid']}")
+        if not person or person.get("kind") != "guest" or person["status"] not in ("PENDING", "APPROVED") \
+                or not person.get("findHash"):
+            raise nope
+        pid = person["pid"]
+        if person["tokenHash"] == th:  # a retry of a request that already worked
+            return {"name": person["name"], "replayed": True}
+        if int(person.get("findFails", 0)) >= FIND_TRIES:
+            raise ApiError(429, "locked", f"Too many wrong codes for this name. Ask {host} for a new link: "
+                                          f"they can send it from their page.")
+        if not hmac.compare_digest(person["findHash"], self._code_hash(eid, pid, code)):
+            self.db.update(ev(eid), f"PERSON#{pid}", "SET findFails = if_not_exists(findFails, :z) + :one",
+                           values={":z": 0, ":one": 1})
+            metrics.event("find_page", ok=False)
+            raise nope
+        try:
+            self.db.transact([
+                self.db.op_put({"pk": f"TOKEN#{th}", "sk": "TOKEN", "role": "guest", "eid": eid, "pid": pid,
+                                "ttl": int(meta["ttl"])}, cond="attribute_not_exists(pk)"),
+                self.db.op_update(f"TOKEN#{person['tokenHash']}", "TOKEN", "SET revoked = :t", values={":t": True}),
+                self.db.op_update(ev(eid), f"PERSON#{pid}", "SET tokenHash = :new, findFails = :z",
+                                  values={":new": th, ":old": person["tokenHash"], ":z": 0}, cond="tokenHash = :old"),
+            ])
+        except ClientError as err:
+            cancel_codes(err)
+            raise ApiError(409, "stale", "Something changed in the meantime. Try again.") from None
+        metrics.event("find_page", ok=True)
+        return {"name": person["name"]}
 
     def update_me(self, token: str, body: Any) -> Dict[str, Any]:
         _, meta, people, me = self._me(token)

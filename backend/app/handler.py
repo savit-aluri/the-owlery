@@ -4,8 +4,10 @@ Routes (private links travel in the X-Santa-Link header, never in a URL):
   GET  /api/events/{slug}                 public party details and the questions
   POST /api/events                        host a party (open within daily limits; an invite code skips them)
   POST /api/invite-requests               ask the site's owner for an invite code
-  POST /api/events/{slug}/join            send your letter
+  POST /api/events/{slug}/join            send your letter (with an optional 4-digit code)
+  POST /api/events/{slug}/find            your name and code: a new private link to your page, from any browser
   GET  /api/me        PUT /api/me         your page; edit your answers
+  PUT  /api/me/code                       pick or change your 4-digit code
   POST /api/me/ideas                      AI gift ideas for your giftee
   POST /api/me/secret                     the hidden candle
   POST /api/me/progress                   tick a step: broke the seal, found a gift, wrapped it
@@ -85,7 +87,10 @@ class App:
             ("POST", re.compile(r"^/api/invite-requests$"), lambda r: self.asks.ask(r.json(), r.ip)),
             ("POST", re.compile(r"^/api/events/([a-z2-9]{10})/join$"),
              lambda r, slug: self.guests.join(slug, r.json(), r.ip)),
+            ("POST", re.compile(r"^/api/events/([a-z2-9]{10})/find$"),
+             lambda r, slug: self.guests.find(slug, r.json(), r.ip)),
             ("GET", re.compile(r"^/api/me$"), lambda r: self.guests.me(r.token())),
+            ("PUT", re.compile(r"^/api/me/code$"), lambda r: self.guests.set_code(r.token(), r.json())),
             ("PUT", re.compile(r"^/api/me$"), lambda r: self.guests.update_me(r.token(), r.json())),
             ("POST", re.compile(r"^/api/me/ideas$"), lambda r: self.guests.gift_ideas(r.token(), r.json())),
             ("POST", re.compile(r"^/api/me/secret$"), lambda r: self.guests.secret(r.token(), r.json())),

@@ -48,7 +48,7 @@ One DynamoDB table, on-demand, `pk`/`sk` strings:
 | pk | sk | What |
 |---|---|---|
 | `EVENT#<eid>` | `META` | details (including `drawAt`), status, `rosterVersion`, `drawId`, blocked pairs, the guest list (`listOnly`, `guestList`, `guestKeys`, `listVersion`), the elves' draw (`autoDrawTried`, `autoDrawError`), counters (`personCount`, `guestCount`, `secretCount`, `collabCount`) |
-| `EVENT#<eid>` | `PERSON#<pid>` | a guest (answers, how they know the host and `howElse`, consent, status, `tokenHash`, `prog`, `progRev`) or a +1 (`kind: family`, name, relation, likes, `bringerId`) |
+| `EVENT#<eid>` | `PERSON#<pid>` | a guest (answers, how they know the host and `howElse`, consent, status, `tokenHash`, `prog`, `progRev`, and for "Find my page" `findHash` (an HMAC of the 4-digit code with a secret that isn't in the table) and `findFails`) or a +1 (`kind: family`, name, relation, likes, `bringerId`) |
 | `EVENT#<eid>` | `NAME#<name>` | keeps guest names unique in a party |
 | `EVENT#<eid>` | `DRAW#<drawId>#GIVER#<pid>` | who that guest gives to, sealed with KMS |
 | `EVENT#<eid>` | `IDEAS#<pid>` | cached AI ideas and asks used, for a Santa or (host) for a +1 |
@@ -119,6 +119,7 @@ Resets need no mass update: a redraw or undo changes `drawId`, which makes every
 | Two writes to the same item at the same instant | DynamoDB cancels a transaction that collides with another one on an item (`TransactionConflict`, or `TransactionConflictException` for a single write) without applying any of it. Every write goes through `Db._write`, which sends such a write again after a short random pause (25, 50, 100, 200, 400 ms, each times 0.5 to 1.5). Conditions are checked afresh, so the losers get their real answer ("full", "name taken"). A write whose condition really failed is never retried. If the item stays busy for about a second: `503 busy`, nothing saved. Found by the load test's last-place race. |
 | A list edit while a letter is on its way | The letter's transaction also checks `listOnly` and `contains(guestKeys, name)`, so a name taken off a moment earlier can't get in (`list_changed`). Taken names are already unique via `NAME#`. |
 | A guest list letter during a draw | It's let in at once, so it bumps `rosterVersion` like a host approval; a draw committing at that moment fails cleanly and is retried. |
+| "Find my page" sent twice, or racing a new link from the host | Same as a new link: the new token is put with `attribute_not_exists`, the swap is conditional on the old `tokenHash` (`409 stale` if it moved), and a retry with the same hash answers `replayed`. Wrong codes count in `findFails`; at 5 the name is locked until the guest picks a new code from their page. |
 | "New link" pressed twice, or retried | The new token is put with `attribute_not_exists`; the person's `tokenHash` swap is conditional on the old one; a retry with the same hash is a no-op. |
 | Two sweeper runs at the draw time | `autoDrawTried` is set with a condition before drawing: only one run draws. |
 | Removing a collaborator twice at once | The delete is conditional; the loser's transaction cancels and is ignored. |

@@ -14,13 +14,13 @@ All routes are under `/api`, JSON in and out, served from the same address as th
 |---|---|
 | 400 | Something in the request is wrong (`invalid`, `bad_token`, `bad_person`, `bad_json`, `nope`) |
 | 401 | The private link isn't valid (`bad_link`) |
-| 403 | Not allowed (`bad_invite`, `host_only`, `not_on_list`, `not_yours`, `not_in`, `no_consent`, `not_yet`, `forbidden`) |
+| 403 | Not allowed (`bad_invite`, `host_only`, `not_on_list`, `not_yours`, `not_in`, `no_consent`, `not_yet`, `forbidden`, `no_match`) |
 | 404 | No such party, person or route (`no_party`, `no_person`, `not_found`) |
 | 405 | Wrong method for the route (`method`) |
 | 409 | Conflicts with the current state (`closed`, `full`, `name_taken`, `stale`, `bad_state`, `roster_changed`, `draw_impossible`, `ideas_busy`, `not_drawn`, `no_giftee`, `token_taken`, `too_many`, `seal_first`, `found_first`, `unwrap_first`, `list_changed`) |
 | 410 | The party's data has been deleted (`gone`) |
 | 413 | Body over 16 KB (`too_big`) |
-| 429 | Slow down (`slow_down`, `ideas_used`) |
+| 429 | Slow down (`slow_down`, `ideas_used`, `locked`) |
 | 502 / 503 | Gift ideas unavailable (`ai_failed`, `ai_declined`, `ai_busy`, `ai_cap`, `ai_off`) |
 | 503 | `busy`: a write kept colliding with other writes to the same party for about a second. Nothing was saved; try again. |
 
@@ -71,6 +71,8 @@ Ask the site's owner for an invite code, which skips the daily limits on hosting
 ### `POST /events/{slug}/join`
 Send a letter. Idempotent on `tokenHash`. `family` is the guest's +1s (up to 3, only if the party allows them): they come along but aren't drawn. `howElse` is kept only when `how` is "Somewhere else" (up to 40 characters).
 
+`findCode` is optional: 4 digits the guest picks so they can find their page again from another browser (see `POST /events/{slug}/find`). It's kept only as an HMAC with a secret that isn't in the table. The join page asks for one; letters from older pages without it are still accepted.
+
 With a guest list, `name` must be on it (ignoring capitals; it's stored as the host spelled it) and the guest is `APPROVED` straight away, with their +1s; otherwise `403 not_on_list`. If the host edits the list at that moment, `409 list_changed`. A party holds up to 25 guests (+1s don't count): `409 full`.
 
 ```json
@@ -81,13 +83,26 @@ With a guest list, `name` must be on it (ignoring capitals; it's stored as the h
 ```
 → `{"pid": "a1b2c3d4e5f6", "status": "PENDING"}` (`"APPROVED"` with a guest list)
 
+### `POST /events/{slug}/find`
+"Find my page": a guest who lost their link, or is on another phone, gets a new one with their name and 4-digit code. The browser makes the new link, as for a letter; the old link stops working in the same step.
+
+`{"name": "Alex", "code": "4821", "tokenHash": "<64 hex>"}` → `{"name": "Alex"}`
+
+| Rule | Error |
+|---|---|
+| The name (read loosely, as for name clashes) must be a guest who's waiting or in and has picked a code; a wrong name and a wrong code get the same answer | `403 no_match` |
+| After 5 wrong codes for a name, only a new code from the guest's page or a new link from the host helps | `429 locked` |
+| 20 tries an hour per IP | `429 slow_down` |
+| Sent again with the same `tokenHash` after it worked | `{"name": "Alex", "replayed": true}` |
+| The link changed at the same moment | `409 stale` |
+
 ## Guest (`X-Santa-Link: <guest link>`)
 
 ### `GET /me`
 ```json
 {"event": {...public event...}, "schema": {...},
  "me": {"pid": "...", "name": "Alex", "how": "Work", "status": "APPROVED", "profile": {...}, "profileVersion": 2,
-        "aiConsent": true,
+        "aiConsent": true, "hasCode": true,
         "family": [{"pid": "...", "name": "Pat", "rel": "Mom", "likes": "...", "status": "APPROVED"}]},
  "giving": [{"giverId": "...", "giverName": "Alex", "isMe": true,
              "giftee": {"name": "Dee", "kind": "guest", "how": "Family", "profile": {...}, "aiOk": true},
@@ -105,6 +120,9 @@ Edit answers. `version` is `me.profileVersion`; a stale one gets `409 stale`. Re
 ```json
 {"version": 2, "profile": {...}, "aiConsent": true, "family": [{"pid": "...", "rel": "Mom", "likes": "..."}]}
 ```
+
+### `PUT /me/code`
+Pick or change the 4-digit code for "Find my page" (guests who sent a letter before codes have none: `me.hasCode` is false). It also clears any wrong tries. `{"code": "4821"}` → `{"hasCode": true}`. Only while the guest is waiting or in (`403 not_in`).
 
 ### `POST /me/ideas`
 `{"fresh": false}` → `{"ideas": [{"title": "...", "why": "...", "price": "$25"}], "left": 2}`.

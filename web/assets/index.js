@@ -1,5 +1,5 @@
 // The front page: host a party, or find your way back to one.
-import {$, api, browserZone, copy, esc, flyOwl, newLink, remember, saved, setup, sha256hex, shake, siteUrl, toLocalInput, toUtc} from './common.js';
+import {$, api, browserZone, copy, esc, flyOwl, isKept, keepHtml, markKept, newLink, remember, saved, setup, sha256hex, shake, siteUrl, toLocalInput, toUtc, wireKeep} from './common.js';
 
 setup();
 
@@ -61,6 +61,8 @@ $('host-form').addEventListener('submit', async e => {
     $('joinlink').value = joinUrl;
     $('preview').href = joinUrl;
     $('open-host').href = hostUrl;
+    $('keep-host').innerHTML = keepHtml(hostUrl, val('title'), {withCopy: false});  // Copy sits next to the link
+    wireKeep($('keep-host'), hostUrl, val('title'), hostKept);
     $('host-form').hidden = true;
     $('done').hidden = false;
     flyOwl();
@@ -74,5 +76,22 @@ $('host-form').addEventListener('submit', async e => {
     button.disabled = false;
   }
 });
-$('copy-host').addEventListener('click', () => copy($('hostlink').value));
+// Saving the host link matters most: there's no other way back to the party.
+function hostKept() {
+  $('host-kept').hidden = false;
+  $('host-nudge').hidden = true;
+  $('open-host').textContent = 'Open your host page';
+}
+$('copy-host').addEventListener('click', async () => {
+  const url = $('hostlink').value;
+  if (await copy(url)) { markKept(url); hostKept(); } else $('hostlink').select();
+});
+let nudged = false;  // one gentle check before they leave without saving it
+$('open-host').addEventListener('click', e => {
+  if (isKept($('open-host').href) || nudged) return;
+  e.preventDefault();
+  nudged = true;
+  $('host-nudge').hidden = false;
+  $('open-host').textContent = 'Open your host page anyway';
+});
 $('copy-join').addEventListener('click', () => copy($('joinlink').value));

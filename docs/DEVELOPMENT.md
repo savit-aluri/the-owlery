@@ -28,7 +28,7 @@ python3 -m venv .venv
 node --test "web/tests/*.test.mjs"
 ```
 
-119 server tests (about 16 seconds) and 3 browser-code tests (Node 22 or later; no packages needed).
+133 server tests (about 18 seconds) and 3 browser-code tests (Node 22 or later; no packages needed).
 
 - `test_draw_plan.py`: the draw on its own. Valid loops, blocked pairs, impossible groups, rough uniformity.
 - `test_api.py`: whole flows through the real handler against moto. Hosting (open within 3 a day per IP and 300 for the site, a retry doesn't count twice, where hosts heard of us is counted and not stored), invite codes (typed loosely; only wrong codes count toward the hourly cap, and the 429 says when to come back), idempotent retries, name clashes, a full party with +1s and blocks, the draw, removal after the draw, AI limits and consent, the hidden candle, editing, the sweeper, the origin check.
@@ -37,6 +37,7 @@ node --test "web/tests/*.test.mjs"
 - `test_autofix_rules.py`: the auto-fixer's hard rules. `docs/AUTOFIX_RULES.md` and `scripts/autofix.py` list the same rules; a plain bug fix (including the first real one) passes; a sample change for each rule (a new table field, a widened role, a raised limit, a new log line, a network call, an edit to the rules or the trust page) is refused under that rule; size, tests and secrets; both reviewers must approve; names may move or be added but never disappear (R11).
 - `test_reports.py`: problem reports (a how-to gets its answer and isn't queued; a co-host's bug is queued without the reporter's words; guests can't report; text and context are checked and capped; 5 a day per party; a failed triage still reaches the owner and gives back its AI ask; a "bug" that asks for more than a fix isn't queued).
 - `web/tests/common.test.mjs`: party times in the party's time zone (and back, across daylight saving), "Thu, Dec 24 at 5:00 PM", and verbs that follow one host or several. `web/tests/browser.mjs` stands in for the little of a browser the page scripts touch when they load.
+- `test_find_page.py`: "Find my page" (name and code give a new link and the old one stops; a wrong name and a wrong code get the same answer; 5 wrong codes lock it until the guest picks a new code; old letters without a code, and picking one later; codes are 4 digits and never stored as typed; removed guests can't come back this way; a retry gets the same answer; 20 tries an hour per IP).
 - `test_asks.py`: asking for an invite code (emailed to the owner once per email, typos and bots send nothing, 3 an hour per IP and 40 a day for the site, a request that couldn't be emailed can be sent again).
 - `test_party_rules.py`: "Somewhere else" typed; the 25-guest cap (+1s don't count, every way out frees a place, after the draw too); the guest list (only listed names, straight in, spelled as the host wrote it, taken names drop off, pruning, empty means open, a list edit racing a letter, host only, no repeats, no more names than places); the draw time (between close and the party, the elves draw once at it, a failed try is reported and not repeated, a draw by hand isn't redone); new links (old stops working, retries are fine, host only); writes that lose a race for an item (sent again after a short pause, `503 busy` if it never clears, a real condition failure never retried).
 

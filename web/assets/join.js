@@ -1,10 +1,22 @@
 // The join page: a five-step letter, sealed and carried off by an owl.
-import {$, api, at, burst, hostVerb, copy, day, esc, flyOwl, fragment, isKept, keepHtml, markKept, money, newLink, reduce, remember, saved, sealSvg, setup, sha256hex, shake, siteUrl, toast, when, wireKeep} from './common.js';
+import {$, api, at, burst, hostVerb, copy, day, esc, flyOwl, forget, fragment, isKept, keepHtml, markKept, money, newLink, reduce, remember, saved, sealSvg, setup, sha256hex, shake, siteUrl, toast, when, wireKeep} from './common.js';
 import {answered, avoidHtml, howHtml, pairsHtml, promptsHtml, readProfile, relHtml, shopsHtml, slidersHtml, total} from './letter.js';
 
 setup();
 const slug = fragment();
 const NAMES = ['Your letter', 'Quick choices', 'In your words', "Owl's warnings", 'Seal it'];
+
+// An unfinished letter stays on this device until it's sent, so a reload or a closed tab loses nothing.
+// The 4-digit code is never kept. It goes when the letter is sent, when sign-ups close, or after 30 days.
+const DRAFT = `owlery:draft:${slug}`, MONTH = 30 * 864e5;
+function readDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT) || 'null');
+    return d && typeof d === 'object' && Date.now() - d.at < MONTH ? d : null;
+  } catch { return null; }
+}
+const writeDraft = d => { try { localStorage.setItem(DRAFT, JSON.stringify(d)); } catch { /* private mode */ } };
+function dropDraft() { try { localStorage.removeItem(DRAFT); } catch { /* fine */ } }
 
 function notice(title, text, action = '') {
   $('notice-h').textContent = title;
@@ -48,9 +60,11 @@ async function main() {
   $('sent-host').textContent = ev.hostName;
 
   const mine = saved().find(s => s.kind === 'guest' && s.slug === slug);
+  findPage(ev);
   if (ev.status !== 'OPEN') {
+    dropDraft();
     notice('Sign-ups have closed', `${ev.hostName} ${hostVerb(ev.hostName, 'has', 'have')} closed sign-ups for this party.`,
-      mine ? `<a href="${esc(mine.url)}">Open your page</a>` : `If you already sent a letter, open the private link you got when you sent it. Lost it? Ask ${esc(ev.hostName)}: ${hostVerb(ev.hostName, 'they', 'they')} can send you a new one from ${hostVerb(ev.hostName, 'their', 'their')} page.`);
+      mine ? `<a href="${esc(mine.url)}">Open your page</a>` : `If you already sent a letter, open the private link you got when you sent it. Lost it? Use "Find my page" below, or ask ${esc(ev.hostName)} for a new one.`);
     return;
   }
   if (ev.listOnly && !guestList.length) {
@@ -69,6 +83,42 @@ async function main() {
       $('prog').hidden = false;
     });
   }
+}
+
+// Lost your link, or on another phone? Your name and 4-digit code make a new one, and the old one stops working.
+function findPage(ev) {
+  const bar = $('findbar'), box = $('find'), go = $('find-go'), err = $('find-err');
+  bar.hidden = false;
+  $('find-help').textContent = `No code, or can't remember it? Ask ${ev.hostName}: ${hostVerb(ev.hostName, 'they', 'they')} can send you a new link from the host page.`;
+  $('find-open').addEventListener('click', () => {
+    box.hidden = false;
+    bar.hidden = true;
+    box.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+    $('find-h').focus({preventScroll: true});
+  });
+  $('find-close').addEventListener('click', () => { box.hidden = true; bar.hidden = false; $('find-open').focus(); });
+  let link = null;  // made once, so a retry after a network blip gets the same answer
+  const run = async () => {
+    const name = $('find-name').value.trim(), code = $('find-code').value.trim();
+    if (!name) { shake(err, 'Type your name as you sent it.'); $('find-name').focus(); return; }
+    if (!/^[0-9]{4}$/.test(code)) { shake(err, 'Your code is 4 digits.'); $('find-code').focus(); return; }
+    link = link || newLink();
+    go.disabled = true;
+    try {
+      const out = await api('POST', `/events/${slug}/find`, {body: {name, code, tokenHash: await sha256hex(link)}});
+      const url = `${siteUrl('me.html')}#${link}`;
+      const same = n => (n || '').toLowerCase() === out.name.toLowerCase();
+      forget(e => e.kind === 'guest' && e.slug === slug && same(e.name) && e.url !== url);  // the old link stopped working
+      remember({kind: 'guest', slug, title: ev.title, name: out.name, url});
+      location.href = url;
+    } catch (e) {
+      go.disabled = false;
+      if (e.code !== 'offline') link = null;
+      shake(err, e.message);
+    }
+  };
+  go.addEventListener('click', run);
+  for (const id of ['find-name', 'find-code']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
 }
 
 function letter(ev, schema, guestList) {
@@ -130,13 +180,36 @@ function letter(ev, schema, guestList) {
     rel: r.querySelector('input[type="radio"]:checked')?.value || '',
     likes: r.querySelector('[data-fam="likes"]').value.trim(),
   }));
-  addFam.addEventListener('click', () => { addRow(); famRows.lastElementChild.querySelector('[data-fam="name"]').focus(); });
+  addFam.addEventListener('click', () => { addRow(); famRows.lastElementChild.querySelector('[data-fam="name"]').focus(); later(); });
   famRows.addEventListener('click', e => {
     const b = e.target.closest('[data-rm]');
     if (!b) return;
     b.closest('.famrow').remove();
     addFam.hidden = famRows.children.length >= schema.maxFamily;
+    later();
   });
+
+  // The draft: every answer except the code, and the +1 rows as a list.
+  let draftTimer = 0, draftOff = false;
+  const famRowsNow = () => [...famRows.querySelectorAll('.famrow')].map(r => ({
+    name: r.querySelector('[data-fam="name"]').value, likes: r.querySelector('[data-fam="likes"]').value,
+    rel: r.querySelector('input[type="radio"]:checked')?.value || '',
+  }));
+  const saveDraft = () => {
+    if (draftOff) return;
+    const fields = {}, checks = [];
+    for (const el of form.elements) {
+      const key = el.name || el.id;
+      if (!key || el.id === 'findCode' || el.closest('.famrow') || !['text', 'textarea', 'range', 'radio', 'checkbox'].includes(el.type)) continue;
+      if (el.type === 'radio' || el.type === 'checkbox') { if (el.checked) checks.push([key, el.value]); } else fields[el.id || key] = el.value;
+    }
+    writeDraft({at: Date.now(), step, maxSeen, fields, checks, fam: famRowsNow(), famOpen: !famBox.hidden});
+  };
+  const later = () => { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 300); };
+  const stopDraft = () => { draftOff = true; clearTimeout(draftTimer); dropDraft(); };
+  form.addEventListener('input', later);
+  form.addEventListener('change', later);
+  $('addfam-other').addEventListener('click', later);
 
   // Steps and candle progress
   const steps = [...form.querySelectorAll('.step')];
@@ -196,6 +269,7 @@ function letter(ev, schema, guestList) {
     paint();
     if (form.getBoundingClientRect().top < 0) form.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
     if (anim) s.querySelector('h2').focus({preventScroll: true});
+    later();
   };
   next.addEventListener('click', () => { if (valid()) go(step + 1); });
   back.addEventListener('click', () => go(step - 1));
@@ -229,12 +303,19 @@ function letter(ev, schema, guestList) {
   const sealEl = $('seal'), nav = $('nav'), send = $('send');
   let link = null;
   send.addEventListener('click', async () => {
+    if (!/^[0-9]{4}$/.test($('findCode').value.trim())) {
+      shake(err, 'Pick a 4-digit code first, so you can always find your page.');
+      $('findCode').focus();
+      return;
+    }
     link = link || newLink();
     nav.hidden = true;
     send.disabled = true;
     sealEl.classList.add('stamp');
     setTimeout(() => burst(sealEl), 300);
+    const findCode = $('findCode').value.trim();
     const body = {
+      findCode,
       tokenHash: await sha256hex(link), name: myName(), how: v('how'),
       howElse: v('how') === 'Somewhere else' ? $('howElse').value.trim() : '', family: famList(),
       profile: readProfile(form, schema), aiConsent: $('ai').checked,
@@ -256,6 +337,7 @@ function letter(ev, schema, guestList) {
     await pause;
     const url = `${siteUrl('me.html')}#${link}`;
     remember({kind: 'guest', slug, title: ev.title, name: body.name, url});
+    stopDraft();
     form.classList.add('fold');
     setTimeout(flyOwl, reduce ? 0 : 400);
     setTimeout(() => {
@@ -290,6 +372,40 @@ function letter(ev, schema, guestList) {
     }, reduce ? 0 : 1100);
   });
   paint();
+  restoreDraft();
+
+  function restoreDraft() {
+    const d = readDraft();
+    if (!d) return;
+    for (const [k, val] of Object.entries(d.fields || {})) {
+      const el = form.querySelector(`#${CSS.escape(k)}`) || form.querySelector(`[name="${CSS.escape(k)}"]`);
+      if (el && el.id !== 'findCode' && !el.closest('.famrow') && typeof val === 'string') el.value = val;
+    }
+    for (const [n, val] of Array.isArray(d.checks) ? d.checks : []) {
+      const el = form.querySelector(`[name="${CSS.escape(String(n))}"][value="${CSS.escape(String(val))}"]`);
+      if (el && !el.closest('.famrow')) el.checked = true;
+    }
+    $('howElse-f').hidden = v('how') !== 'Somewhere else';
+    // Let the +1 questions show what was picked, then fill in the +1s.
+    form.querySelector('[name="swap"]:checked, [name="bring"]:checked')?.dispatchEvent(new Event('change', {bubbles: true}));
+    if (d.famOpen && v('bring') === 'Bringing a +1' && v('swap') === 'yes') { $('addfam-other').hidden = true; famBox.hidden = false; }
+    const fam = Array.isArray(d.fam) ? d.fam.slice(0, schema.maxFamily) : [];
+    if (!famBox.hidden) {
+      while (famRows.children.length < Math.max(1, fam.length)) addRow();
+      fam.forEach((f, i) => {
+        const row = famRows.children[i];
+        row.querySelector('[data-fam="name"]').value = String(f.name || '');
+        row.querySelector('[data-fam="likes"]').value = String(f.likes || '');
+        const rel = f.rel && row.querySelector(`input[type="radio"][value="${CSS.escape(String(f.rel))}"]`);
+        if (rel) rel.checked = true;
+      });
+    }
+    const at = Math.min(Math.max(0, +d.step || 0), steps.length - 1);
+    if (at && myName()) { maxSeen = Math.min(Math.max(at, +d.maxSeen || 0), steps.length - 1); go(at, false); }
+    $('already').innerHTML = `We kept your unfinished letter on this device. <button type="button" class="btn back sm" id="draft-reset">Start over</button>`;
+    $('already').hidden = false;
+    $('draft-reset').addEventListener('click', () => { stopDraft(); location.reload(); });
+  }
 }
 
 main();

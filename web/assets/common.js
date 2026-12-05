@@ -74,6 +74,11 @@ export function remember(entry) {
   } catch { /* private mode: nothing saved */ }
 }
 
+// Drop remembered links that no longer work, such as a guest's old link after "Find my page" made a new one.
+export function forget(test) {
+  try { localStorage.setItem(SAVED, JSON.stringify(saved().filter(e => !test(e)))); } catch { /* fine */ }
+}
+
 // One person can have several roles in a party (a co-host who's also in the draw), each with its own link.
 // Under the page's heading, link to the others this device knows, so they can switch in one tap.
 const ROLE = {host: 'your host page', 'co-host': 'your co-host page', guest: 'your guest page'};
@@ -114,6 +119,17 @@ export function wireKeep(root, url, title, onKept = () => {}) {
 }
 
 // ---------- dates ----------
+// A card that stays up until this page's link is saved somewhere. Safe to call on every render: it's built once.
+export function keepCard(card, url, title, heading, text) {
+  if (isKept(url)) { card.hidden = true; return; }
+  card.hidden = false;
+  if (card.dataset.wired === url) return;
+  card.dataset.wired = url;
+  card.innerHTML = `<h2 id="keep-h">${esc(heading)}</h2><p>${esc(text)}</p>${keepHtml(url, title)}<p><button type="button" class="btn back sm" id="kept-already">I've already saved it</button></p>`;
+  wireKeep(card, url, title, () => { card.hidden = true; toast('Saved. Open it from there whenever you need this page.'); });
+  card.querySelector('#kept-already').addEventListener('click', () => { markKept(url); card.hidden = true; });
+}
+
 export function when(iso, tz, opts = {}) {
   if (!iso) return '';
   const fmt = {weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...opts};

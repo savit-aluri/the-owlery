@@ -40,6 +40,16 @@
 <div class="flow">
 <div class="prog" id="prog"><p class="plabel" id="plabel"></p></div>
 <section class="parch card" id="notice" hidden><h2 id="notice-h"></h2><p id="notice-p"></p><p id="notice-a"></p></section>
+<p class="findbar" id="findbar" hidden><button type="button" class="btn back sm" id="find-open">Already sent your letter? Find my page</button></p>
+<section class="parch card" id="find" hidden aria-labelledby="find-h">
+<h2 id="find-h" tabindex="-1">Find my page</h2>
+<p>Your name and your 4-digit code bring you back to your page, on any phone or browser. You'll get a new private link, and the old one stops working.</p>
+<div class="f"><label class="lab" for="find-name">Your name, as you sent it</label><input type="text" id="find-name" maxlength="40" autocomplete="off" autocapitalize="words"></div>
+<div class="f"><label class="lab" for="find-code">Your 4-digit code</label><input type="text" id="find-code" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="0000"></div>
+<p class="err" id="find-err" aria-live="polite"></p>
+<p class="btns"><button type="button" class="btn next" id="find-go">Find my page</button><button type="button" class="btn back" id="find-close">Back</button></p>
+<p class="muted small" id="find-help"></p>
+</section>
 
 <form class="letter parch" id="letter" novalidate autocomplete="off" hidden>
 <p class="banner" id="already" hidden></p>
@@ -86,6 +96,7 @@
 <li>Your +1s aren't in the draw. They don't buy a gift, and the host gets them one.</li>
 <li>Only your Secret Santa reads your Pensieve. Everyone else sees only your name and how you know the host.</li>
 </ul>
+<div class="f"><label class="lab" for="findCode">Pick a 4-digit code</label><input type="text" id="findCode" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="0000"><span class="hint">If you ever lose your link, your name and this code bring you back to your page from any phone or browser. Pick something you'll remember, but not your bank PIN.</span></div>
 <label class="agree"><input type="checkbox" id="ai" name="ai" value="yes"><span>Let an AI (Claude) read my Pensieve and suggest gift ideas to my Santa.</span></label>
 <button type="button" class="btn send" id="send">Seal it and send the owl</button>
 </section>
@@ -99,10 +110,11 @@
 <h2 id="hs" tabindex="-1">Your owl is on its way</h2>
 <p id="sent-p">Your letter is with <span id="sent-host">the host</span>. Once they let you in, your page shows it.</p>
 <h3>Now save your private link</h3>
-<p>It's your key: the only way back to your page, and where you'll see who you're shopping for after the draw. Anyone with it can open your page, so send it only to yourself.</p>
+<p>It's your key to your page, and where you'll see who you're shopping for after the draw. Anyone with it can open your page, so send it only to yourself.</p>
 <div class="linkbox"><input type="text" id="mylink" readonly aria-label="Your private link"><button type="button" class="btn back sm" id="copy">Copy</button></div>
 <div id="keep"></div>
 <p class="muted small" id="kept-p" hidden>Saved. Open it from there whenever you need your page.</p>
+<p class="muted small">Lost it anyway? Open the party's guest link, tap "Find my page", and use your name and code.</p>
 <p class="banner" id="keep-nudge" hidden>One thing first: have you saved your link? Without it, you can't see your giftee after the draw.</p>
 <p class="btns" style="margin-top:16px"><a class="btn back" id="open-me" href="#">Open my page</a></p>
 </section>

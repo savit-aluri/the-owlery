@@ -198,6 +198,7 @@ input[type=datetime-local]:focus,input[type=number]:focus,select:focus{outline:n
 .ok{color:#2f5f2a;font-weight:600}
 .okline{margin:10px 0 0;min-height:1.5em}
 .banner{margin:0 0 16px;padding:12px 16px;border-radius:6px;border:1px solid rgba(91,70,48,.35);background:rgba(255,251,240,.6)}
+.findbar{margin:0 0 14px;text-align:right}
 .banner.warn{border-color:rgba(141,28,34,.45);background:rgba(255,236,230,.6)}
 .pill{display:inline-block;padding:1px 10px;border-radius:999px;font:600 13px/1.6 "EB Garamond",Georgia,serif;letter-spacing:.02em;background:#e8d6ab;color:#5b4630;white-space:nowrap}
 .pill.APPROVED{background:#cfe0c3;color:#2f4f24}

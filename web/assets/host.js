@@ -2,7 +2,7 @@
 // see who has whom, the +1 shopping list, the socks and the collaborators.
 // A collaborator opens the same page with their own link and sees less: the API leaves out
 // everything they can't use, and this script hides the empty sections.
-import {$, api, browserZone, burst, copy, day, esc, otherRoles, fragment, freeElves, money, newLink, remember, SOCK, setup, sha256hex, shake, siteUrl, sockLine, toast, toLocalInput, toUtc, when, at, hostVerb, zoneName} from './common.js';
+import {$, api, browserZone, burst, copy, day, esc, keepCard, otherRoles, fragment, freeElves, money, newLink, remember, SOCK, setup, sha256hex, shake, siteUrl, sockLine, toast, toLocalInput, toUtc, when, at, hostVerb, zoneName} from './common.js';
 
 setup({candles: 18});
 const link = fragment();
@@ -45,6 +45,9 @@ function render() {
     ? "This page's own address is your host key. Bookmark it, and don't share it."
     : `This page's own address is your co-host key from ${ev.hostName}. Bookmark it, and don't share it.`;
   $('app').hidden = false;
+  keepCard($('keep-card'), location.href, ev.title, host ? 'Keep your host link' : 'Keep your co-host link', host
+    ? "This page's address is the only key to your party, and we can't send it again. Send it to yourself so it's safe."
+    : `This page's address is your co-host key. Send it to yourself so it's easy to find. If you lose it, ask ${ev.hostName} for a new one.`);
   const joinUrl = `${siteUrl('join.html')}#${ev.slug}`;
   $('joinlink').value = joinUrl;
   $('preview').href = joinUrl;
