@@ -356,8 +356,12 @@ def site_ok(site: str) -> Optional[str]:
         status, _ = get(path)
         if status != want:
             return f"{path} answered {status}"
-    status, body = get("/api/events/zzzzzzzzzz")
-    if status != 404 or "not_found" not in body:
+    status, body = get("/api/events/zzzzzzzzzz")  # no such party: the API should say so, as JSON
+    try:
+        answered = status == 404 and "error" in json.loads(body)
+    except ValueError:
+        answered = False
+    if not answered:
         return f"the API answered {status}"
     return None
 
