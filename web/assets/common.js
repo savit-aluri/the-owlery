@@ -81,13 +81,34 @@ export function when(iso, tz, opts = {}) {
   catch { return new Intl.DateTimeFormat(undefined, fmt).format(new Date(iso)); }
 }
 export const day = (iso, tz) => when(iso, tz, {hour: undefined, minute: undefined});
-// <input type="datetime-local"> holds a time in this browser's zone; the API wants UTC.
-export const toUtc = local => local ? new Date(local).toISOString() : '';
-export function toLocalInput(iso) {
+// <input type="datetime-local"> holds a wall-clock time with no zone; the API wants UTC. Pass the
+// party's time zone so everyone edits party time, wherever they are; leave it out for this browser's zone.
+function wallClock(ms, tz) {
+  const opts = {hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric'};
+  let parts;
+  try { parts = new Intl.DateTimeFormat('en-US', {...opts, timeZone: tz || undefined}).formatToParts(ms); }
+  catch { parts = new Intl.DateTimeFormat('en-US', opts).formatToParts(ms); }
+  const get = type => Number(parts.find(x => x.type === type).value);
+  return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'));
+}
+export function toUtc(local, tz) {
+  if (!local) return '';
+  const [y, mo, d, h, mi] = local.split(/[-T:]/).map(Number);
+  const want = Date.UTC(y, mo - 1, d, h, mi);
+  let ms = want;
+  for (let i = 0; i < 3; i++) ms += want - wallClock(ms, tz);  // settle the zone's offset (twice is enough even across DST)
+  return new Date(ms).toISOString();
+}
+export function toLocalInput(iso, tz) {
   if (!iso) return '';
-  const d = new Date(iso);
-  const p = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  return new Date(wallClock(new Date(iso).getTime(), tz)).toISOString().slice(0, 16);
+}
+export function zoneName(tz) {
+  try {
+    const name = new Intl.DateTimeFormat(undefined, {timeZone: tz, timeZoneName: 'long'}).formatToParts(new Date())
+      .find(x => x.type === 'timeZoneName').value;
+    return `${name} (${tz.replace(/_/g, ' ')})`;
+  } catch { return tz; }
 }
 export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 export function money(amount, currency) {

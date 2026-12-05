@@ -35,7 +35,7 @@ Hosting needs an invite code. Anyone can ask for one on `ask.html` (linked from 
 | See who has whom (on request) | ✓ | | |
 | +1 shopping list and AI ideas for +1s | ✓ | | |
 | Change the notes for guests and the dates (gift night, sign-ups close, the elves' draw) | ✓ | ✓ | |
-| Change the name, place, budget, currency, +1s and time zone; set the secret prize, see who found it | ✓ | | |
+| Change the name, place, budget, currency and +1s; set the secret prize, see who found it | ✓ | | |
 | Add or remove collaborators | ✓ | | |
 | See their own giftee and that giftee's answers | | | ✓ |
 | Tick "Found a gift" and "Wrapped it" | | | ✓ |

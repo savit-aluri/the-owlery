@@ -2,7 +2,7 @@
 // see who has whom, the +1 shopping list, the socks and the collaborators.
 // A collaborator opens the same page with their own link and sees less: the API leaves out
 // everything they can't use, and this script hides the empty sections.
-import {$, api, browserZone, burst, copy, esc, fragment, freeElves, money, newLink, remember, SOCK, setup, sha256hex, shake, siteUrl, sockLine, toast, toLocalInput, toUtc, when} from './common.js';
+import {$, api, burst, copy, esc, fragment, freeElves, money, newLink, remember, SOCK, setup, sha256hex, shake, siteUrl, sockLine, toast, toLocalInput, toUtc, when, zoneName} from './common.js';
 
 setup({candles: 18});
 const link = fragment();
@@ -432,9 +432,10 @@ function fillDetails() {
   $('hostName').value = ev.hostName;
   $('d-title').value = ev.title;
   $('where').value = ev.where;
-  $('partyAt').value = toLocalInput(ev.partyAt);
-  $('closeAt').value = toLocalInput(ev.closeAt);
-  $('drawAt').value = ev.drawAt ? toLocalInput(ev.drawAt) : '';
+  $('partyAt').value = toLocalInput(ev.partyAt, ev.tz);
+  $('closeAt').value = toLocalInput(ev.closeAt, ev.tz);
+  $('drawAt').value = ev.drawAt ? toLocalInput(ev.drawAt, ev.tz) : '';
+  $('details-tz').textContent = `Times are party time: ${zoneName(ev.tz)}.`;
   $('budget').value = ev.budget;
   $('currency').value = ev.currency;
   $('notes').value = ev.notes || '';
@@ -447,14 +448,16 @@ $('details').addEventListener('submit', async e => {
   e.preventDefault();
   const err = $('details-err');
   try {
-    // A co-host sends only what they may change (the notes and dates); the party keeps the host's time zone.
+    // Times are typed in the party's time zone, wherever this browser is. A co-host sends only what they
+    // may change (the notes and dates). The party keeps its time zone.
+    const tz = view.event.tz;
     const event = {
-      partyAt: toUtc($('partyAt').value), closeAt: toUtc($('closeAt').value),
-      drawAt: $('drawAt').value ? toUtc($('drawAt').value) : '', notes: $('notes').value.trim(),
+      partyAt: toUtc($('partyAt').value, tz), closeAt: toUtc($('closeAt').value, tz),
+      drawAt: $('drawAt').value ? toUtc($('drawAt').value, tz) : '', notes: $('notes').value.trim(),
     };
     if (isHost()) Object.assign(event, {
       hostName: $('hostName').value.trim(), title: $('d-title').value.trim(), where: $('where').value.trim(),
-      tz: browserZone(), budget: Number($('budget').value), currency: $('currency').value,
+      budget: Number($('budget').value), currency: $('currency').value,
       allowFamily: $('allowFamily').checked, prize: $('prize').value.trim(),
     });
     view = await call('PUT', '/host/event', {version: view.event.detailsVersion, event});
