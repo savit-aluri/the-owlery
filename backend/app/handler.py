@@ -3,6 +3,7 @@
 Routes (private links travel in the X-Santa-Link header, never in a URL):
   GET  /api/events/{slug}                 public party details and the questions
   POST /api/events                        host a party (needs an invite code)
+  POST /api/invite-requests               ask the site's owner for an invite code
   POST /api/events/{slug}/join            send your letter
   GET  /api/me        PUT /api/me         your page; edit your answers
   POST /api/me/ideas                      AI gift ideas for your giftee
@@ -31,6 +32,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import boto3
 
+from . import metrics
+from .asks import InviteRequests
 from .config import Settings
 from .db import Db
 from .draw import DrawService
@@ -63,7 +66,7 @@ class App:
     """Wires the services together and routes one HTTP API (payload v2) request."""
 
     def __init__(self, settings: Settings, resource: Any = None, kms: Any = None, ssm: Any = None,
-                 clock: Callable[[], float] = time.time):
+                 sns: Any = None, clock: Callable[[], float] = time.time):
         self.settings = settings
         db = Db(settings.table_name, resource)
         limiter = RateLimiter(db, clock)
@@ -72,9 +75,11 @@ class App:
         self.events = EventService(settings, db, limiter, clock, draws=draws)
         self.guests = GuestService(settings, db, limiter, auth, self.events, draws, GiftIdeas(settings, db, ssm), clock)
         self.host = HostService(settings, db, limiter, auth, self.events, draws, self.guests.ideas, clock)
+        self.asks = InviteRequests(settings, db, limiter, sns, clock)
         self.routes: List[Tuple[str, "re.Pattern[str]", Callable[..., Any]]] = [
             ("GET", re.compile(r"^/api/events/([a-z2-9]{10})$"), lambda r, slug: self.events.public(slug)),
             ("POST", re.compile(r"^/api/events$"), lambda r: self.events.create(r.json(), r.ip)),
+            ("POST", re.compile(r"^/api/invite-requests$"), lambda r: self.asks.ask(r.json(), r.ip)),
             ("POST", re.compile(r"^/api/events/([a-z2-9]{10})/join$"),
              lambda r, slug: self.guests.join(slug, r.json(), r.ip)),
             ("GET", re.compile(r"^/api/me$"), lambda r: self.guests.me(r.token())),
@@ -105,27 +110,46 @@ class App:
 
     def __call__(self, event: Dict[str, Any]) -> Dict[str, Any]:
         request = Request(event)
+        started = time.perf_counter()
+        route, status, error = "other", 500, "server"  # an unknown path is logged as "other", never as typed
         try:
             self._check_origin(request)
             for method, pattern, fn in self.routes:
                 match = pattern.match(request.path)
                 if match and method == request.method:
-                    return respond(200, fn(request, *match.groups()))
+                    route = f"{method} {route_label(request.path, match)}"
+                    out = respond(200, fn(request, *match.groups()))
+                    status, error = 200, ""
+                    return out
             if any(p.match(request.path) for _, p, _ in self.routes):
                 raise ApiError(405, "method", "That method isn't allowed here.")
             raise ApiError(404, "not_found", "Nothing here.")
         except ApiError as err:
+            status, error = err.status, err.code
             if err.status >= 500:
                 log.warning("api error %s %s %s", request.method, request.route_name(), err.code)
             return respond(err.status, {"error": err.code, "message": err.message})
         except Exception:  # never leak internals; the log has the stack (no bodies, no tokens)
             log.exception("unhandled %s %s", request.method, request.route_name())
             return respond(500, {"error": "server", "message": "Something went wrong on our side. Try again."})
+        finally:
+            metrics.request(route, status, error, started)
 
     def _check_origin(self, request: "Request") -> None:
         secret = self.settings.origin_secret
         if secret and not hmac.compare_digest(request.headers.get("x-origin-verify", ""), secret):
             raise ApiError(403, "forbidden", "Use the site's own address.")
+
+
+def route_label(path: str, match: "re.Match[str]") -> str:
+    """The route with its ids and slugs blanked ("/api/host/people/{id}/approve"), safe to log and group by."""
+    out, end = [], 0
+    for i in range(1, (match.lastindex or 0) + 1):
+        start, stop = match.span(i)
+        if stop - start >= 10:  # slugs (10) and ids (12); actions like "approve" are kept
+            out.append(path[end:start] + "{id}")
+            end = stop
+    return "".join(out) + path[end:]
 
 
 class Request:
@@ -186,4 +210,6 @@ def handle(event: Dict[str, Any], context: Any = None) -> Dict[str, Any]:
 def sweep(event: Any = None, context: Any = None) -> Dict[str, int]:
     done = _get_app().events.sweep()
     log.info("sweep %s", done)
+    if any(done.values()):
+        metrics.event("sweep", **done)
     return done

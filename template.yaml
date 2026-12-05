@@ -25,9 +25,14 @@ Parameters:
     Type: String
     Default: ""
     Description: ACM certificate in us-east-1 for DomainName (only with DomainName).
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Where alarms and invite code requests are emailed (leave empty for none). Kept out of the code.
 
 Conditions:
   HasDomain: !Not [!Equals [!Ref DomainName, ""]]
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
 
 Globals:
   Function:
@@ -109,7 +114,7 @@ Resources:
 
   ApiLogs:
     Type: AWS::Logs::LogGroup
-    Properties: {RetentionInDays: 14}
+    Properties: {RetentionInDays: 90}  # 90 days: the business events cover the whole season
 
   SweepLogs:
     Type: AWS::Logs::LogGroup
@@ -122,8 +127,12 @@ Resources:
       Timeout: 29
       Layers: [!Ref DepsLayer]
       LoggingConfig: {LogGroup: !Ref ApiLogs}
+      Environment:
+        Variables:
+          REQUEST_TOPIC_ARN: !Ref RequestTopic
       Policies:
         - DynamoDBCrudPolicy: {TableName: !Ref Table}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt RequestTopic.TopicName}
         - Statement:
             - Effect: Allow
               Action: [kms:Encrypt, kms:Decrypt]
@@ -156,6 +165,472 @@ Resources:
         Every15Minutes:
           Type: Schedule
           Properties: {Schedule: rate(15 minutes)}
+
+  # ---------- alerts ----------
+  # Alarms email AlertEmail (and later text it, once an SMS subscription is added to AlertTopic).
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties: {DisplayName: Owlery alerts}
+
+  AlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties: {TopicArn: !Ref AlertTopic, Protocol: email, Endpoint: !Ref AlertEmail}
+
+  # Each "ask for an invite code" request is emailed here.
+  RequestTopic:
+    Type: AWS::SNS::Topic
+    Properties: {DisplayName: Owlery requests}
+
+  RequestEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties: {TopicArn: !Ref RequestTopic, Protocol: email, Endpoint: !Ref AlertEmail}
+
+  ApiErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-api-errors"
+      AlarmDescription: >-
+        The site answered with a server error (5xx) at least once in 5 minutes: a bug, the database or AWS
+        too busy, or the AI budget used up. Look in the ApiLogs log group around the alarm time.
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions: [{Name: ApiId, Value: !Ref HttpApi}]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  ApiCrashAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-api-crash"
+      AlarmDescription: The API function crashed or timed out in the last 5 minutes. Look in the ApiLogs log group.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{Name: FunctionName, Value: !Ref ApiFunction}]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  ApiThrottleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-api-throttled"
+      AlarmDescription: >-
+        Lambda turned away 5 or more requests in 5 minutes because too many ran at once (this account allows 10).
+        Pages retry, but a rush could still fail. Check the Lambda concurrency quota.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions: [{Name: FunctionName, Value: !Ref ApiFunction}]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  SweepErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-sweeper-errors"
+      AlarmDescription: >-
+        The sweeper (closes sign-ups, runs the elves' draws, deletes old parties) failed. Draws may be late.
+        Look in the SweepLogs log group.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{Name: FunctionName, Value: !Ref SweepFunction}]
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  SweepStoppedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-sweeper-stopped"
+      AlarmDescription: >-
+        The sweeper hasn't run for an hour (it should run every 15 minutes), so sign-ups won't close and the
+        elves won't draw on time. Check its schedule in EventBridge.
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions: [{Name: FunctionName, Value: !Ref SweepFunction}]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  # ---------- metrics ----------
+  # Page views and every request CloudFront serves, as JSON in CloudWatch Logs. No IP address, query string
+  # or cookie is kept (private links live after "#", which browsers never send).
+  CdnLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {RetentionInDays: 30}
+
+  CdnLogSource:
+    Type: AWS::Logs::DeliverySource
+    Properties:
+      Name: !Sub "${AWS::StackName}-cdn"
+      LogType: ACCESS_LOGS
+      ResourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+
+  CdnLogDestination:
+    Type: AWS::Logs::DeliveryDestination
+    Properties:
+      Name: !Sub "${AWS::StackName}-cdn-logs"
+      OutputFormat: json
+      DestinationResourceArn: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:${CdnLogs}"
+
+  CdnLogDelivery:
+    Type: AWS::Logs::Delivery
+    Properties:
+      DeliverySourceName: !Ref CdnLogSource
+      DeliveryDestinationArn: !GetAtt CdnLogDestination.Arn
+      RecordFields: [timestamp, cs-method, cs-uri-stem, sc-status, x-edge-result-type, time-taken, cs(User-Agent),
+                     cs(Referer), c-country, sc-bytes]
+
+  # One dashboard (the first three in an account are free). Its log widgets query the JSON lines above and
+  # the API's own lines (backend/app/metrics.py), so there are no paid custom metrics.
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "${AWS::StackName}"
+      DashboardBody: !Sub |
+        {
+         "start": "-P7D",
+         "widgets": [
+          {
+           "type": "text",
+           "x": 0,
+           "y": 0,
+           "width": 24,
+           "height": 2,
+           "properties": {
+            "markdown": "## The Owlery\nBusiness and page views at the top, how the site is running below, then who else is knocking. Page views leave out bots and link previews. Nothing here holds names, emails, private links or IP addresses."
+           }
+          },
+          {
+           "type": "log",
+           "x": 0,
+           "y": 2,
+           "width": 8,
+           "height": 7,
+           "properties": {
+            "title": "Business events",
+            "query": "SOURCE '${ApiLogs}' | filter t = \"biz\" | stats count(*) as count by e | sort count desc",
+            "region": "${AWS::Region}",
+            "view": "table",
+            "stacked": false
+           }
+          },
+          {
+           "type": "log",
+           "x": 8,
+           "y": 2,
+           "width": 8,
+           "height": 7,
+           "properties": {
+            "title": "Page views by page (people)",
+            "query": "SOURCE '${CdnLogs}' | filter `cs-method` = \"GET\" and `sc-status` like /^[23]/ and (`cs-uri-stem` = \"/\" or `cs-uri-stem` like /html$/) and `cs(User-Agent)` not like /(?i)bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|slack|discord|telegram|curl|python|wget|headless|scan|http-client|go-http|okhttp/ | stats count(*) as views by `cs-uri-stem` | sort views desc",
+            "region": "${AWS::Region}",
+            "view": "table",
+            "stacked": false
+           }
+          },
+          {
+           "type": "log",
+           "x": 16,
+           "y": 2,
+           "width": 8,
+           "height": 7,
+           "properties": {
+            "title": "Page views per day (people)",
+            "query": "SOURCE '${CdnLogs}' | filter `cs-method` = \"GET\" and `sc-status` like /^[23]/ and (`cs-uri-stem` = \"/\" or `cs-uri-stem` like /html$/) and `cs(User-Agent)` not like /(?i)bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|slack|discord|telegram|curl|python|wget|headless|scan|http-client|go-http|okhttp/ | stats count(*) as views by bin(1d)",
+            "region": "${AWS::Region}",
+            "view": "timeSeries",
+            "stacked": false
+           }
+          },
+          {
+           "type": "log",
+           "x": 0,
+           "y": 9,
+           "width": 8,
+           "height": 6,
+           "properties": {
+            "title": "Letters sent per day",
+            "query": "SOURCE '${ApiLogs}' | filter t = \"biz\" and e = \"letter_sent\" | stats count(*) as letters by bin(1d)",
+            "region": "${AWS::Region}",
+            "view": "timeSeries",
+            "stacked": false
+           }
+          },
+          {
+           "type": "log",
+           "x": 8,
+           "y": 9,
+           "width": 8,
+           "height": 6,
+           "properties": {
+            "title": "Visitors by country (page views)",
+            "query": "SOURCE '${CdnLogs}' | filter `cs-method` = \"GET\" and `sc-status` like /^[23]/ and (`cs-uri-stem` = \"/\" or `cs-uri-stem` like /html$/) and `cs(User-Agent)` not like /(?i)bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|slack|discord|telegram|curl|python|wget|headless|scan|http-client|go-http|okhttp/ | stats count(*) as views by `c-country` | sort views desc | limit 10",
+            "region": "${AWS::Region}",
+            "view": "table",
+            "stacked": false
+           }
+          },
+          {
+           "type": "log",
+           "x": 16,
+           "y": 9,
+           "width": 8,
+           "height": 6,
+           "properties": {
+            "title": "Where visitors came from",
+            "query": "SOURCE '${CdnLogs}' | filter `cs-method` = \"GET\" and `sc-status` like /^[23]/ and (`cs-uri-stem` = \"/\" or `cs-uri-stem` like /html$/) | parse `cs(Referer)` \"://*/\" as site | filter ispresent(site) | stats count(*) as visits by site | sort visits desc | limit 10",
+            "region": "${AWS::Region}",
+            "view": "table",
+            "stacked": false
+           }
+          },
+          {
+           "type": "log",
+           "x": 0,
+           "y": 15,
+           "width": 12,
+           "height": 7,
+           "properties": {
+            "title": "API calls by route",
+            "query": "SOURCE '${ApiLogs}' | filter t = \"req\" | stats count(*) as calls, avg(ms) as avg_ms, pct(ms, 95) as p95_ms, max(ms) as max_ms by route | sort calls desc",
+            "region": "${AWS::Region}",
+            "view": "table",
+            "stacked": false
+           }
+          },
+          {
+           "type": "log",
+           "x": 12,
+           "y": 15,
+           "width": 12,
+           "height": 7,
+           "properties": {
+            "title": "API answers that weren't OK",
+            "query": "SOURCE '${ApiLogs}' | filter t = \"req\" and status >= 400 | stats count(*) as count by route, status, err | sort count desc",
+            "region": "${AWS::Region}",
+            "view": "table",
+            "stacked": false
+           }
+          },
+          {
+           "type": "metric",
+           "x": 0,
+           "y": 22,
+           "width": 8,
+           "height": 6,
+           "properties": {
+            "title": "Lambda: calls, errors, throttles",
+            "metrics": [
+             [
+              "AWS/Lambda",
+              "Invocations",
+              "FunctionName",
+              "${ApiFunction}",
+              {
+               "label": "API calls"
+              }
+             ],
+             [
+              "AWS/Lambda",
+              "Errors",
+              "FunctionName",
+              "${ApiFunction}",
+              {
+               "label": "API crashes"
+              }
+             ],
+             [
+              "AWS/Lambda",
+              "Throttles",
+              "FunctionName",
+              "${ApiFunction}",
+              {
+               "label": "API throttled"
+              }
+             ],
+             [
+              "AWS/Lambda",
+              "Errors",
+              "FunctionName",
+              "${SweepFunction}",
+              {
+               "label": "Sweeper failures"
+              }
+             ]
+            ],
+            "region": "${AWS::Region}",
+            "stat": "Sum",
+            "period": 3600,
+            "view": "timeSeries",
+            "stacked": false
+           }
+          },
+          {
+           "type": "metric",
+           "x": 8,
+           "y": 22,
+           "width": 8,
+           "height": 6,
+           "properties": {
+            "title": "Speed (p95, ms)",
+            "metrics": [
+             [
+              "AWS/ApiGateway",
+              "Latency",
+              "ApiId",
+              "${HttpApi}",
+              {
+               "label": "API (as callers see it)"
+              }
+             ],
+             [
+              "AWS/Lambda",
+              "Duration",
+              "FunctionName",
+              "${ApiFunction}",
+              {
+               "label": "API function"
+              }
+             ]
+            ],
+            "region": "${AWS::Region}",
+            "stat": "p95",
+            "period": 3600,
+            "view": "timeSeries",
+            "stacked": false
+           }
+          },
+          {
+           "type": "metric",
+           "x": 16,
+           "y": 22,
+           "width": 8,
+           "height": 6,
+           "properties": {
+            "title": "CloudFront: requests and error rates",
+            "metrics": [
+             [
+              "AWS/CloudFront",
+              "Requests",
+              "DistributionId",
+              "${Distribution}",
+              "Region",
+              "Global",
+              {
+               "stat": "Sum",
+               "label": "Requests"
+              }
+             ],
+             [
+              "AWS/CloudFront",
+              "4xxErrorRate",
+              "DistributionId",
+              "${Distribution}",
+              "Region",
+              "Global",
+              {
+               "stat": "Average",
+               "yAxis": "right",
+               "label": "4xx %"
+              }
+             ],
+             [
+              "AWS/CloudFront",
+              "5xxErrorRate",
+              "DistributionId",
+              "${Distribution}",
+              "Region",
+              "Global",
+              {
+               "stat": "Average",
+               "yAxis": "right",
+               "label": "5xx %"
+              }
+             ]
+            ],
+            "region": "${AWS::Region}",
+            "stat": "Sum",
+            "period": 3600,
+            "view": "timeSeries",
+            "stacked": false
+           }
+          },
+          {
+           "type": "alarm",
+           "x": 0,
+           "y": 28,
+           "width": 24,
+           "height": 3,
+           "properties": {
+            "title": "Alarms",
+            "alarms": [
+             "${ApiErrorsAlarm.Arn}",
+             "${ApiCrashAlarm.Arn}",
+             "${ApiThrottleAlarm.Arn}",
+             "${SweepErrorsAlarm.Arn}",
+             "${SweepStoppedAlarm.Arn}"
+            ]
+           }
+          },
+          {
+           "type": "log",
+           "x": 0,
+           "y": 31,
+           "width": 12,
+           "height": 7,
+           "properties": {
+            "title": "Paths that failed (bots probing for files)",
+            "query": "SOURCE '${CdnLogs}' | filter `sc-status` like /^4/ | stats count(*) as hits by `cs-uri-stem` | sort hits desc | limit 20",
+            "region": "${AWS::Region}",
+            "view": "table",
+            "stacked": false
+           }
+          },
+          {
+           "type": "log",
+           "x": 12,
+           "y": 31,
+           "width": 12,
+           "height": 7,
+           "properties": {
+            "title": "Bots and link previews",
+            "query": "SOURCE '${CdnLogs}' | filter `cs(User-Agent)` like /(?i)bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|slack|discord|telegram|curl|python|wget|headless|scan|http-client|go-http|okhttp/ | stats count(*) as requests by `cs(User-Agent)` | sort requests desc | limit 15",
+            "region": "${AWS::Region}",
+            "view": "table",
+            "stacked": false
+           }
+          }
+         ]
+        }
 
   # ---------- pages ----------
   WebBucket:
@@ -274,3 +749,7 @@ Outputs:
     Value: !Ref Distribution
   TableName:
     Value: !Ref Table
+  AlertTopicArn:
+    Value: !Ref AlertTopic
+  DashboardUrl:
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/${Dashboard}"

@@ -90,6 +90,18 @@ def flag(value: Any, field: str) -> bool:
     return value
 
 
+def invite_code(value: Any) -> str:
+    """An invite code as stored (lower case, xxxx-xxxx-xxxx), forgiving how people type it: any case,
+    spaces, or missing or odd dashes. Other shapes (like a test code) are kept as typed. "" if hopeless."""
+    if not isinstance(value, str):
+        return ""
+    code = value.strip().lower()
+    bare = re.sub(r"[^a-z0-9]", "", code)
+    if len(bare) == 12:
+        return f"{bare[:4]}-{bare[4:8]}-{bare[8:]}"
+    return code if 4 <= len(code) <= 40 else ""
+
+
 def token_hash(value: Any) -> str:
     if not isinstance(value, str) or not TOKEN_HASH_RE.match(value):
         raise bad("The private link is malformed.", "bad_token")

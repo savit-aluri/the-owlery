@@ -65,7 +65,19 @@ Then:
 scripts/invite.sh
 ```
 
-prints a host invite code. Give it to whoever will host (or use it yourself on the front page).
+prints a host invite code. Give it to whoever will host (or use it yourself on the front page). People can also ask for one on the site's "ask for a code" page (`ask.html`, linked from the front page).
+
+To be emailed when something breaks, and for each "ask for a code" request, deploy once with your address:
+
+```bash
+ALERT_EMAIL=you@example.com scripts/deploy.sh
+```
+
+AWS sends two confirmation emails (alerts, requests); click the link in each. Later deploys keep the address. The alarms: any server error, a crash or timeout, Lambda turning requests away, and the sweeper failing or stopping.
+
+### See how it's doing
+
+The stack makes a CloudWatch dashboard: page views by page and by day, business events (parties hosted, letters sent, draws, code requests), API calls by route with speed and errors, alarms, and the bots knocking on the door. Its address is the stack output `DashboardUrl`. Nothing on it holds names, emails, private links or IP addresses.
 
 ### Turn on AI gift ideas (optional)
 

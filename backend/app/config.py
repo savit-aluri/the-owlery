@@ -18,6 +18,7 @@ class Settings:
     max_people: int
     delete_after_days: int
     max_guests: int = 25  # people with their own page; +1s don't count (they don't use the site)
+    request_topic_arn: str = ""  # SNS topic that emails the owner each invite code request
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -34,4 +35,5 @@ class Settings:
             max_people=int(env("MAX_PEOPLE", "100")),
             delete_after_days=int(env("DELETE_AFTER_DAYS", "30")),
             max_guests=int(env("MAX_GUESTS", "25")),
+            request_topic_arn=env("REQUEST_TOPIC_ARN", ""),
         )

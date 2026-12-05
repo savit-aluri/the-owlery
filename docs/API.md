@@ -56,6 +56,16 @@ Host a party. `hostTokenHash` is the SHA-256 (hex) of the host link the browser 
 ```
 → `{"eventId": "...", "slug": "na62fc38vb"}`
 
+The code is read loosely: any case, spaces, and missing or odd dashes (`ABCD EFGH JKMN` and `abcdefghjkmn` both work). A wrong or used-up code is `403 bad_invite`. Each IP gets 5 wrong codes an hour, then `429 slow_down` even for a right one, until the hour turns over; the message says how many minutes are left. Mistakes in the party details (`400`) don't count as wrong codes, only toward 30 tries an hour.
+
+### `POST /invite-requests`
+Ask the site's owner for an invite code (the page `ask.html`).
+
+```json
+{"name": "Priya", "email": "priya@example.com", "note": "Office swap, about 15 people", "website": ""}
+```
+→ `{"ok": true}`, or `{"ok": true, "again": true}` if this email already asked in the last 30 days (no second email to the owner). The owner gets an email through SNS and replies by hand. `website` is a hidden field: if it's filled in (a bot), the answer is the same but nothing is kept or sent. Only accepted requests count toward the limits: 3 an hour per IP, 40 a day for the whole site (`429 slow_down`, saying when to come back). `503 not_sent` if the email couldn't go; nothing is kept, so sending again works.
+
 ### `POST /events/{slug}/join`
 Send a letter. Idempotent on `tokenHash`. `family` is the guest's +1s (up to 3, only if the party allows them): they come along but aren't drawn. `howElse` is kept only when `how` is "Somewhere else" (up to 40 characters).
 

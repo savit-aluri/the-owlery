@@ -31,10 +31,19 @@ if [ -z "${DOMAIN:-}" ] && aws cloudformation describe-stacks --stack-name "$STA
   if [ -n "$DOMAIN" ]; then echo "    (Keeping the domain $DOMAIN.)"; fi
 fi
 
+# Keep the alert email too (it lives only in the stack, never in the code).
+if [ -z "${ALERT_EMAIL:-}" ] && aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" >/dev/null 2>&1; then
+  ALERT_EMAIL="$(aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" \
+    --query "Stacks[0].Parameters[?ParameterKey=='AlertEmail'].ParameterValue" --output text)"
+  if [ "$ALERT_EMAIL" = "None" ]; then ALERT_EMAIL=""; fi
+fi
+if [ -z "${ALERT_EMAIL:-}" ]; then echo "    (No ALERT_EMAIL: alarms and invite code requests won't be emailed.)"; fi
+
 echo "==> Deploying stack $STACK to $REGION"
 sam deploy --template-file template.yaml --stack-name "$STACK" --region "$REGION" \
   --resolve-s3 --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND --no-fail-on-empty-changeset \
-  --parameter-overrides "AiModel=$AI_MODEL" ${DOMAIN:+"DomainName=$DOMAIN"} ${CERT_ARN:+"CertificateArn=$CERT_ARN"}
+  --parameter-overrides "AiModel=$AI_MODEL" ${DOMAIN:+"DomainName=$DOMAIN"} ${CERT_ARN:+"CertificateArn=$CERT_ARN"} \
+    ${ALERT_EMAIL:+"AlertEmail=$ALERT_EMAIL"}
 
 output() {
   aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" \

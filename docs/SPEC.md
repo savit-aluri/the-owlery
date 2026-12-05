@@ -15,6 +15,10 @@ Created by Albus2993, 2026.
 
 A +1 can be a Partner, Friend, Mom, Dad, Sibling or Other family. Up to 3 per guest, if the host allows +1s.
 
+## Getting an invite code
+
+Hosting needs an invite code. Anyone can ask for one on `ask.html` (linked from the front page): their name, their email and an optional note. The site's owner gets an email, makes a code with `scripts/invite.sh` and replies by hand. The owner's address is never shown, and requests are deleted after 30 days.
+
 ## Who can do what
 
 | | Host | Collaborator | Guest |
@@ -125,9 +129,10 @@ One side candle in each guest's sky has no flame. Three quick taps light it and 
 | Collaborators per party | 5 |
 | Blocked pairs per party | 50 |
 | AI asks per Santa, per +1, per site per month | 3, 3, 300 |
-| Parties / letters per IP per hour | 5 / 20 |
+| Wrong invite codes / tries at hosting / letters, per IP per hour | 5 / 30 / 20 (mistakes in the party details aren't wrong codes) |
+| Requests for an invite code | 3 per IP per hour, 40 a day for the site; one per email per 30 days |
 | Ticks per guest per hour | 120 |
 
 ## Done means
 
-Each rule above has an automated test in `backend/tests/` (65 tests), the load test passes against the live site (including the race for the last place), and the smoke test in DEVELOPMENT.md passes.
+Each rule above has an automated test in `backend/tests/` (75 tests), the load test passes against the live site (including the race for the last place), and the smoke test in DEVELOPMENT.md passes.

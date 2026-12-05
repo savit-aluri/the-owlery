@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 import boto3
 from botocore.exceptions import ClientError
 
+from . import metrics
 from .config import Settings
 from .db import Db, ev, is_condition_failure
 from .errors import ApiError
@@ -155,4 +156,5 @@ class GiftIdeas:
             raise
         item = self.db.update(pk, sk, "SET ideas = :i, forVersion = :v REMOVE leaseUntil",
                               values={":i": ideas, ":v": version_key})
+        metrics.event("ai_ideas", model=self.settings.ai_model)
         return {"ideas": ideas, "left": max(0, self.settings.ai_per_giver - int(item.get("used", 0)))}

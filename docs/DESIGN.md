@@ -59,6 +59,7 @@ One DynamoDB table, on-demand, `pk`/`sk` strings:
 | `INVITE#<sha256>` | `INVITE` | invite code, uses left |
 | `USAGE#<yyyymm>` | `GLOBAL` | AI calls this month |
 | `RL#<key>` | `<window>` | rate-limit counters |
+| `ASK#<sha256 of email>` | `ASK` | a request for an invite code: name, email, note; deleted after 30 days (TTL) |
 
 GSI1 (`gsi1pk = "DUE"`, `gsi1sk = "<when>#<eid>"`) lists parties by their next deadline, so the sweeper reads only what's due. The next deadline (`next_due`) is sign-ups closing while open, then the draw time if there is one and the elves haven't tried yet, then deletion. After handling a party, the sweeper re-points it at its next deadline, so a party drawn by hand early simply moves on to its deletion date. Every item also carries a `ttl` 400 days out as a backstop.
 
@@ -145,10 +146,23 @@ Everything from a client is checked in `backend/app/schema.py`: known fields onl
 - A tick that fails leaves the checkbox as the server has it; the page shows the server's answer, never its own guess.
 - Unknown errors: a 500 with a generic message; details only in CloudWatch (kept 14 days).
 - Data loss: point-in-time recovery on the table, deletion protection on, and the table and key are kept if the stack is deleted.
+- Being told: CloudWatch alarms email the owner (SNS topic `AlertTopic`, address set at deploy time as `ALERT_EMAIL`, never in the code) when the API answers any 5xx in 5 minutes, the API function crashes or times out, Lambda throttles 5 or more requests in 5 minutes, the sweeper fails, or the sweeper hasn't run for an hour. Each alarm also emails when it clears. Text messages can be added to the same topic once the account has an approved toll-free number.
+
+## Metrics
+
+Three sources, one CloudWatch dashboard (`owlery`, linked from the stack's `DashboardUrl` output):
+
+| Source | What | Kept |
+|---|---|---|
+| CloudFront access logs, delivered as JSON to the `CdnLogs` log group | every page and file served: path, status, browser, referring site, country, bytes, time taken. No IP address, query string or cookie. API paths do include party slugs and person ids, so the log group stays private to the account. | 30 days |
+| One JSON line per API call (`backend/app/metrics.py`, `t: "req"`) | route with ids blanked (`POST /api/host/people/{id}/approve`), status, error code, milliseconds | 90 days |
+| One JSON line per business event (`t: "biz"`) | `party_hosted`, `letter_sent`, `guest` (let in, turned away, removed; by host or co-host), `drawn`, `elves_draw`, `host_close`/`reopen`/`draw`/`redraw`, `details_edited`, `step` (a sock), `secret_found`, `cohost_added`, `ai_ideas`, `code_requested`, `sweep` | 90 days |
+
+Page views are GETs of `/` or an `.html` page answered 2xx/3xx, minus browsers that name themselves as bots or link previewers (WhatsApp, Slack and others fetch a page to draw a preview). The dashboard's log widgets are Logs Insights queries, so there are no custom metrics to pay for; each refresh scans a few MB.
 
 ## Costs
 
-About $1/month for the KMS key; everything else sits inside AWS free tiers at this size. Claude is pay-per-ask: about $0.01 to $0.03 an ask on Opus 5.5, much less on Haiku 5.5. Details in the README.
+About $1/month for the KMS key, plus $2/month for the toll-free number once SMS alerts are on. Logs, the dashboard (one of three free), the alarms (five of ten free) and alert emails stay in free tiers or cost cents at this size; everything else sits inside AWS free tiers at this size. Claude is pay-per-ask: about $0.01 to $0.03 an ask on Opus 5.5, much less on Haiku 5.5. Details in the README.
 
 ## Alternatives considered
 

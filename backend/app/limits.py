@@ -1,6 +1,7 @@
 """Counters that cap traffic and AI spend, enforced with conditional writes."""
 from __future__ import annotations
 
+import math
 import time
 from datetime import datetime, timezone
 from typing import Callable
@@ -18,7 +19,18 @@ class RateLimiter:
         self.db = db
         self.clock = clock
 
-    def hit(self, key: str, limit: int, window: int) -> None:
+    def refusal(self, window: int, what: str = "Too many tries.") -> ApiError:
+        """A 429 that says when the window turns over (windows start on the clock: the hour, for an hour)."""
+        minutes = max(1, math.ceil((window - self.clock() % window) / 60))
+        wait = ("a minute" if minutes == 1 else f"{minutes} minutes" if minutes < 120
+                else f"{math.ceil(minutes / 60)} hours")
+        return ApiError(429, "slow_down", f"{what} Try again in {wait}.")
+
+    def used(self, key: str, window: int) -> int:
+        item = self.db.get(f"RL#{key}", str(int(self.clock() // window)))
+        return int(item["count"]) if item else 0
+
+    def hit(self, key: str, limit: int, window: int, what: str = "Too many tries.") -> None:
         now = self.clock()
         slot = int(now // window)
         try:
@@ -28,7 +40,7 @@ class RateLimiter:
                            cond="attribute_not_exists(#c) OR #c < :lim")
         except ClientError as err:
             if is_condition_failure(err):
-                raise ApiError(429, "slow_down", "Too many tries. Give it a few minutes.") from None
+                raise self.refusal(window, what) from None
             raise
 
 

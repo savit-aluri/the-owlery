@@ -27,11 +27,13 @@ python3 -m venv .venv
 .venv/bin/python -m pytest backend/tests -q
 ```
 
-65 tests, about 15 seconds.
+75 tests, about 15 seconds.
 
 - `test_draw_plan.py`: the draw on its own. Valid loops, blocked pairs, impossible groups, rough uniformity.
-- `test_api.py`: whole flows through the real handler against moto. Hosting, invite codes, idempotent retries, name clashes, a full party with +1s and blocks, the draw, removal after the draw, AI limits and consent, the hidden candle, editing, the sweeper, the origin check.
+- `test_api.py`: whole flows through the real handler against moto. Hosting, invite codes (typed loosely; only wrong codes count toward the hourly cap, and the 429 says when to come back), idempotent retries, name clashes, a full party with +1s and blocks, the draw, removal after the draw, AI limits and consent, the hidden candle, editing, the sweeper, the origin check.
 - `test_features.py`: +1s (relations, never drawn, removing one keeps the pairs, host AI ideas and consent, no names in the AI brief); the host's pairs view (matches every guest's giftee, needs a draw); collaborators (every host-only route answers `403 host_only`, they can change the notes and dates but nothing else in the details, adding is idempotent and capped at 5, removing revokes the link, a collaborator link isn't a guest link); the sock game (who counts, each step counts once, a stale tab can't double count, the order rules, redraw and splice resets, the elves going free, the golden sock).
+- `test_metrics.py`: one log line per API call, grouped by route with ids blanked (and `other` for unknown paths), and nothing personal in any line; business events follow a party from hosting to the draw, and a repeated tick isn't counted twice.
+- `test_asks.py`: asking for an invite code (emailed to the owner once per email, typos and bots send nothing, 3 an hour per IP and 40 a day for the site, a request that couldn't be emailed can be sent again).
 - `test_party_rules.py`: "Somewhere else" typed; the 25-guest cap (+1s don't count, every way out frees a place, after the draw too); the guest list (only listed names, straight in, spelled as the host wrote it, taken names drop off, pruning, empty means open, a list edit racing a letter, host only, no repeats, no more names than places); the draw time (between close and the party, the elves draw once at it, a failed try is reported and not repeated, a draw by hand isn't redone); new links (old stops working, retries are fine, host only); writes that lose a race for an item (sent again after a short pause, `503 busy` if it never clears, a real condition failure never retried).
 
 Lint the template with `.venv/bin/pip install cfn-lint && .venv/bin/cfn-lint template.yaml`.

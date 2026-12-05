@@ -15,6 +15,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 
 from botocore.exceptions import ClientError
 
+from . import metrics
 from .db import Db, ev, is_condition_failure
 from .errors import ApiError
 from .seal import Sealer
@@ -156,6 +157,7 @@ class DrawService:
             if latest["status"] == "DRAWN" and not redraw:
                 return summary(latest)
             raise ApiError(409, "roster_changed", "The guest list changed while drawing. Try again.") from None
+        metrics.event("drawn", redraw=redraw, guests=n)
         return summary(meta)
 
     def giftee_of(self, meta: Dict[str, Any], giver: str) -> Optional[str]:

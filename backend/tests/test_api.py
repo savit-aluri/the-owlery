@@ -1,7 +1,7 @@
 """End-to-end API flows against moto: hosting, joining, approving, blocking, drawing, splicing."""
 from __future__ import annotations
 
-from conftest import Party, event_body, new_token, profile, token_hash
+from conftest import Party, add_invite, event_body, new_token, profile, token_hash
 
 
 def test_host_a_party_and_see_it_publicly(client):
@@ -25,6 +25,35 @@ def test_invite_code_runs_out(client):
     out = client.call("POST", "/api/events", {"inviteCode": "JINGLE-BELLS",
                                               "hostTokenHash": token_hash(new_token()), "event": event_body()})
     assert out["body"]["error"] == "bad_invite"
+
+
+def host_try(client, code="jingle-bells", ip="203.0.113.9", **event):
+    return client.call("POST", "/api/events", {"inviteCode": code, "hostTokenHash": token_hash(new_token()),
+                                               "event": event_body(**event)}, ip=ip)
+
+
+def test_invite_codes_forgive_case_spaces_and_dashes(client, aws):
+    add_invite(aws["resource"], "santa-test", "qrst-wxyz-2345", uses=3)
+    for typed in ["QRST WXYZ 2345", "qrstwxyz2345", " qrst\u2013wxyz\u20132345 "]:  # \u2013: a phone's en dash
+        assert host_try(client, typed)["status"] == 200, typed
+    assert host_try(client, "qrst-wxyz-2345")["body"]["error"] == "bad_invite"  # all three uses gone
+
+
+def test_mistakes_in_the_form_dont_count_as_wrong_codes(client):
+    for _ in range(8):  # more than the old limit of 5 tries an hour
+        assert host_try(client, closeAt="2026-11-01T00:00:00Z")["status"] == 400
+    assert host_try(client)["status"] == 200
+
+
+def test_wrong_codes_are_capped_per_ip_and_say_when_to_come_back(client, clock):
+    for _ in range(5):
+        assert host_try(client, "wxyz-wxyz-wxyz")["body"]["error"] == "bad_invite"
+    blocked = host_try(client)  # even the right code waits now
+    assert blocked["status"] == 429 and blocked["body"]["error"] == "slow_down"
+    assert blocked["body"]["message"] == "Too many wrong invite codes. Try again in 7 minutes."  # 00:53:20 -> 01:00
+    assert host_try(client, ip="198.51.100.7")["status"] == 200  # someone else isn't affected
+    clock.now += 7 * 60
+    assert host_try(client)["status"] == 200  # a new hour, a fresh count
 
 
 def test_create_is_idempotent(client):

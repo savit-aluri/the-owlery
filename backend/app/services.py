@@ -15,9 +15,13 @@ from .db import Db, cancel_codes, ev, is_condition_failure
 from .draw import DrawService, summary
 from .errors import ApiError, bad
 from .ideas import GiftIdeas, describe
+from . import metrics
 from .limits import RateLimiter
 
 SLUG_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+HOUR = 3600
+CREATE_TRIES = 30  # tries at hosting a party per IP per hour; mistakes in the form only count here
+WRONG_CODES = 5    # wrong invite codes per IP per hour, the limit that stops guessing
 BACKSTOP_DAYS = 400  # item TTL safety net; the sweeper deletes a party 30 days after it
 SECRET_KEY = "the-unlit-candle"
 PUBLIC_FIELDS = ["title", "hostName", "where", "notes", "partyAt", "closeAt", "drawAt", "tz", "budget", "currency",
@@ -158,13 +162,23 @@ class EventService(Base):
         moment = datetime.fromisoformat(party_at.replace("Z", "+00:00"))
         return S.iso(moment + timedelta(days=self.settings.delete_after_days))
 
+    def _wrong_code(self, ip: str, message: str) -> ApiError:
+        """Count a wrong invite code against this IP, and the error to send."""
+        try:
+            self.limiter.hit(f"badcode#{ip}", WRONG_CODES, HOUR)
+        except ApiError:
+            pass  # two wrong tries at once can land on a full count; the next try is refused up front
+        return ApiError(403, "bad_invite", message)
+
     def create(self, body: Any, ip: str) -> Dict[str, Any]:
-        self.limiter.hit(f"create#{ip}", 5, 3600)
+        self.limiter.hit(f"create#{ip}", CREATE_TRIES, HOUR)
+        if self.limiter.used(f"badcode#{ip}", HOUR) >= WRONG_CODES:
+            raise self.limiter.refusal(HOUR, "Too many wrong invite codes.")
         if not isinstance(body, dict) or set(body) - {"inviteCode", "hostTokenHash", "event"}:
             raise bad("Unexpected request.")
-        code = body.get("inviteCode")
-        if not isinstance(code, str) or not 4 <= len(code.strip()) <= 40:
-            raise ApiError(403, "bad_invite", "That invite code doesn't work.")
+        code = S.invite_code(body.get("inviteCode"))
+        if not code:
+            raise self._wrong_code(ip, "That invite code doesn't work.")
         host_hash = S.token_hash(body.get("hostTokenHash"))
         details = S.validate_event(body.get("event"), self.now(), require_future_close=True)
         eid = secrets.token_hex(8)
@@ -177,7 +191,7 @@ class EventService(Base):
                 "deleteAt": self._delete_at(details["partyAt"]), "gsi1pk": "DUE",
                 "gsi1sk": f"{details['closeAt']}#{eid}", "ttl": ttl}
         ops = [
-            self.db.op_update(f"INVITE#{sha(code.strip().lower())}", "INVITE", "SET uses = uses - :one",
+            self.db.op_update(f"INVITE#{sha(code)}", "INVITE", "SET uses = uses - :one",
                               values={":one": 1, ":z": 0}, cond="uses > :z"),
             self.db.op_put(meta, cond="attribute_not_exists(pk)"),
             self.db.op_put({"pk": f"SLUG#{slug}", "sk": "SLUG", "eid": eid, "ttl": ttl},
@@ -196,8 +210,9 @@ class EventService(Base):
                     return {"eventId": found["eid"], "slug": found["slug"], "replayed": True}
                 raise ApiError(409, "token_taken", "Reload the page and try again.") from None
             if failed(codes, 0):
-                raise ApiError(403, "bad_invite", "That invite code doesn't work, or it's used up.") from None
+                raise self._wrong_code(ip, "That invite code doesn't work, or it's used up.") from None
             raise
+        metrics.event("party_hosted", elvesDraw=bool(details.get("drawAt")), plusOnes=bool(details["allowFamily"]))
         return {"eventId": eid, "slug": slug}
 
     def by_slug(self, slug: str) -> Dict[str, Any]:
@@ -314,9 +329,11 @@ class EventService(Base):
             raise
         try:
             self.draws.run(meta["eid"])
+            metrics.event("elves_draw", ok=True)
             return 1
         except ApiError as err:
             self.db.update(ev(meta["eid"]), "META", "SET autoDrawError = :m", values={":m": err.message})
+            metrics.event("elves_draw", ok=False, why=err.code)
             return 0
 
     def delete_event(self, meta: Dict[str, Any]) -> None:
@@ -407,6 +424,7 @@ class GuestService(Base):
                 raise ApiError(409, "name_taken", f"Someone already signed up as {name}. "
                                                   "Add a last initial so the host can tell you apart.") from None
             raise
+        metrics.event("letter_sent", plusOnes=len(family), status=status)
         return {"pid": pid, "status": status}
 
     def _me(self, token: str) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Dict[str, Any]], Dict[str, Any]]:
@@ -520,7 +538,7 @@ class GuestService(Base):
             raise ApiError(409, "no_giftee", "You joined after the draw. Your host will draw again to include you.")
         self.limiter.hit(f"progress#{me['pid']}", 120, 3600)
         eid, pid, draw_id = meta["eid"], me["pid"], meta["drawId"]
-        current = me
+        current, wrote = me, False
         for _ in range(3):
             stored = live_prog(current, meta)
             base = stored or {"draw": draw_id, "seal": False, "gift": ""}
@@ -538,6 +556,7 @@ class GuestService(Base):
             try:
                 self.db.update(ev(eid), f"PERSON#{pid}", "SET prog = :p, progRev = :next", values=values,
                                names={"#s": "status"}, cond=cond)
+                wrote = True
                 break
             except ClientError as err:
                 if not is_condition_failure(err):
@@ -547,6 +566,8 @@ class GuestService(Base):
                     raise ApiError(403, "not_in", "You're not in the draw.") from None
         else:
             raise ApiError(409, "stale", "This changed in another tab. Reload and try again.")
+        if wrote:
+            metrics.event("step", step=step, done=done)
         return self.me(token)
 
     def secret(self, token: str, body: Any) -> Dict[str, Any]:
@@ -565,6 +586,7 @@ class GuestService(Base):
                      "foundAt": self.now_iso(), "ttl": int(meta["ttl"])}
             try:
                 self.db.put(found, cond="attribute_not_exists(pk)")
+                metrics.event("secret_found", rank=rank)
             except ClientError as err:  # a double click: keep the first find
                 if not is_condition_failure(err):
                     raise
@@ -672,6 +694,7 @@ class HostService(Base):
             if failed(codes, 0):
                 raise ApiError(409, "too_many", f"A party can have up to {MAX_COLLABORATORS} collaborators.") from None
             raise
+        metrics.event("cohost_added")
         return self.view(token)
 
     def remove_collaborator(self, token: str, cid: str) -> Dict[str, Any]:
@@ -720,12 +743,13 @@ class HostService(Base):
             raise ApiError(409, "stale", "Something changed in the meantime. Reload and try again.") from None
 
     def act(self, token: str, pid: str, action: str) -> Dict[str, Any]:
-        _, meta = self._auth(token, collaborator_ok=action in ("approve", "reject"))
+        tok, meta = self._auth(token, collaborator_ok=action in ("approve", "reject"))
         people = self.people(meta["eid"])
         target = people.get(pid)
         if not target:
             raise ApiError(404, "no_person", "We couldn't find that person.")
         outcome = getattr(self, f"_{action}")(meta, people, target)
+        metrics.event("guest", action=outcome or action, kind=target["kind"], by=tok["role"])
         view = self.view(token)
         view["outcome"] = outcome or action
         return view
@@ -823,6 +847,7 @@ class HostService(Base):
             self.events.reopen(meta)
         elif action in ("draw", "redraw"):
             self.draws.run(meta["eid"], redraw=action == "redraw")
+        metrics.event("host_" + action)
         return self.view(token)
 
     def update(self, token: str, body: Any) -> Dict[str, Any]:
@@ -831,6 +856,7 @@ class HostService(Base):
         if tok["role"] != "host" and isinstance(changes, dict) and set(changes) - COLLAB_EDITS:
             raise ApiError(403, "host_only", "Co-hosts can change the notes and dates. The rest is up to the host.")
         self.events.update_details(meta, body)
+        metrics.event("details_edited", by=tok["role"], fields=sorted(changes) if isinstance(changes, dict) else [])
         return self.view(token)
 
     def guest_list(self, token: str, body: Any) -> Dict[str, Any]:
