@@ -119,3 +119,12 @@ def test_a_triage_that_asks_for_more_than_a_fix_is_not_queued(app, client, aws):
                     token=party.host)
     assert out["kind"] == "feature" and not out["queued"] and items(aws, "AUTOFIX") == []
     assert items(aws, "REPORT#")[0]["fixBrief"] == ""
+
+
+def test_blank_and_non_text_errors_are_skipped_before_keeping_five():
+    from app.reports import validate_report
+    errors = ["", "  ", 7, None, "\n", "TypeError: x is undefined"] + [f"e{i}" for i in range(6)]
+    ctx = validate_report({"text": "hi", "context": {"errors": errors}})["context"]
+    assert ctx["errors"] == ["TypeError: x is undefined", "e0", "e1", "e2", "e3"]
+    long_one = validate_report({"text": "hi", "context": {"errors": ["", "y" * 400]}})["context"]["errors"]
+    assert long_one == ["y" * 300]

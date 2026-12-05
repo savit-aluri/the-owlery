@@ -98,7 +98,8 @@ def validate_report(raw: Any) -> Dict[str, Any]:
             ctx[key] = S.clean(value, key, 10_000)[:cap]
     errors = ctx_in.get("errors")
     if isinstance(errors, list):
-        ctx["errors"] = [S.clean(e, "error", 10_000)[:300] for e in errors[:5] if isinstance(e, str) and e.strip()]
+        real = [e for e in errors if isinstance(e, str) and e.strip()]
+        ctx["errors"] = [S.clean(e, "error", 10_000)[:300] for e in real[:5]]
     return {"text": text, "context": ctx}
 
 
