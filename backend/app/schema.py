@@ -41,6 +41,8 @@ PROMPTS = [
      "ph": "Fresh bread, a good playlist, a handwritten note…"},
 ]
 MAX_FAMILY = 3
+FEWEST_GUESTS = 3  # a host picks how many guests their party holds (+1s don't count): the draw needs 3
+MOST_GUESTS = 50  # and at most this many; with up to 3 +1s each, a party stays within MAX_PEOPLE (200)
 
 TOKEN_HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
@@ -143,13 +145,24 @@ def money(value: Any) -> Decimal:
 
 
 EVENT_FIELDS = {"title", "hostName", "where", "notes", "partyAt", "closeAt", "drawAt", "tz",
-                "budget", "currency", "allowFamily", "prize"}
+                "budget", "currency", "allowFamily", "prize", "maxGuests"}
+
+
+def guest_limit(value: Any, default: int) -> int:
+    """How many guests the party holds. Left out (pages from before the host picked it): the site's default."""
+    if value in (None, ""):
+        return default
+    if (isinstance(value, bool) or not isinstance(value, (int, float, Decimal)) or value != int(value)
+            or not FEWEST_GUESTS <= value <= MOST_GUESTS):
+        raise bad(f"Most guests: pick a number from {FEWEST_GUESTS} to {MOST_GUESTS}.")
+    return int(value)
 
 
 def validate_event(raw: Any, now: datetime, *, require_future_close: bool,
-                   require_future_draw: bool = True) -> Dict[str, Any]:
+                   require_future_draw: bool = True, default_guests: int = 25) -> Dict[str, Any]:
     """Validate the whole set of party details (create, or current details merged with an edit).
-    drawAt is optional: when set, the elves draw by themselves then (after sign-ups close)."""
+    drawAt is optional: when set, the elves draw by themselves then (after sign-ups close).
+    maxGuests is optional too: without it the party holds default_guests."""
     if not isinstance(raw, dict):
         raise bad("Party details must be an object.")
     unknown = set(raw) - EVENT_FIELDS
@@ -184,6 +197,7 @@ def validate_event(raw: Any, now: datetime, *, require_future_close: bool,
         "currency": choice(raw.get("currency") or "USD", CURRENCIES, "Currency"),
         "allowFamily": flag(raw.get("allowFamily", True), "Allow family"),
         "prize": clean(raw.get("prize"), "Secret prize", 120),
+        "maxGuests": guest_limit(raw.get("maxGuests"), default_guests),
     }
 
 

@@ -62,7 +62,7 @@ Globals:
         AI_MODEL: !Ref AiModel
         AI_MONTHLY_CAP: !Ref AiMonthlyCap
         AI_PER_GIVER: "3"
-        MAX_PEOPLE: "100"
+        MAX_PEOPLE: "200"
         MAX_GUESTS: "25"
         DELETE_AFTER_DAYS: "30"
 

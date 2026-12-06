@@ -530,6 +530,8 @@ function fillDetails() {
   $('notes').value = ev.notes || '';
   $('allowFamily').checked = !!ev.allowFamily;
   $('prize').value = ev.prize || '';
+  $('maxGuests').value = ev.maxGuests;
+  $('maxGuests-hint').textContent = `Up to 50. +1s don't count.${ev.guestCount ? ` ${ev.guestCount} signed up so far.` : ''}`;
 }
 
 $('details').addEventListener('input', () => { $('details').dataset.dirty = '1'; });
@@ -544,7 +546,7 @@ $('details').addEventListener('submit', async e => {
       drawAt: $('drawAt').value ? toUtc($('drawAt').value, tz) : '', notes: $('notes').value.trim(),
       hostName: $('hostName').value.trim(), title: $('d-title').value.trim(), where: $('where').value.trim(),
       budget: Number($('budget').value), currency: $('currency').value,
-      allowFamily: $('allowFamily').checked, prize: $('prize').value.trim(),
+      allowFamily: $('allowFamily').checked, prize: $('prize').value.trim(), maxGuests: Number($('maxGuests').value),
     };
     view = await call('PUT', '/host/event', {version: view.event.detailsVersion, event});
     delete $('details').dataset.dirty;

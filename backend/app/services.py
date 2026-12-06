@@ -30,6 +30,7 @@ CREATE_TRIES = 30  # tries at hosting a party per IP per hour; mistakes in the f
 WRONG_CODES = 5    # wrong invite codes per IP per hour, the limit that stops guessing
 OPEN_PER_IP = 3      # parties anyone can host without an invite code, per IP per day
 OPEN_PER_DAY = 300   # and for the whole site per day: a ceiling on bots and costs (invite codes skip both)
+LETTERS_PER_IP = 60  # letters per IP per hour: room for a big party signing up on one office network
 HEARD_FROM = {"friend", "guest", "search", "social", "news", "other"}  # "How did you hear about us?" answers
 SOURCE_RE = re.compile(r"^[a-z0-9-]{1,24}$")  # ?from= on a link we posted, e.g. "hn" or "plus-ones"
 BACKSTOP_DAYS = 400  # item TTL safety net; the sweeper deletes a party 30 days after it
@@ -82,6 +83,11 @@ def sha(text: str) -> str:
 
 def failed(codes: List[str], index: int) -> bool:
     return index < len(codes) and codes[index] == "ConditionalCheckFailed"
+
+
+def guest_cap(meta: Dict[str, Any], settings: Settings) -> int:
+    """How many guests this party holds: the host's pick, or the site default for parties made before hosts picked."""
+    return int(meta.get("maxGuests") or settings.max_guests)
 
 
 def public_event(meta: Dict[str, Any]) -> Dict[str, Any]:
@@ -231,7 +237,8 @@ class EventService(Base):
         if typed not in (None, "") and not code:
             raise self._wrong_code(ip, "That invite code doesn't work.")
         host_hash = S.token_hash(body.get("hostTokenHash"))
-        details = S.validate_event(body.get("event"), self.now(), require_future_close=True)
+        details = S.validate_event(body.get("event"), self.now(), require_future_close=True,
+                                   default_guests=self.settings.max_guests)
         if not code:  # open hosting: no code needed, within today's limits
             again = self._replayed(host_hash)  # a retry of a party that was made doesn't count twice
             if again:
@@ -313,7 +320,8 @@ class EventService(Base):
         must_be_future = meta["status"] == "OPEN" and changes.get("closeAt", meta["closeAt"]) != meta["closeAt"]
         draw_moved = "drawAt" in changes and (changes.get("drawAt") or "") != (meta.get("drawAt") or "")
         details = S.validate_event(merged, self.now(), require_future_close=must_be_future,
-                                   require_future_draw=draw_moved)
+                                   require_future_draw=draw_moved, default_guests=guest_cap(meta, self.settings))
+        self._room_for(meta, details["maxGuests"])
         delete_at = self._delete_at(details["partyAt"])
         after = {**meta, **details, "deleteAt": delete_at}
         if draw_moved:  # a new draw time gets a fresh try from the elves
@@ -325,13 +333,29 @@ class EventService(Base):
                 + ", deleteAt = :del, gsi1sk = :due, detailsVersion = detailsVersion + :one")
         if draw_moved:
             expr += " REMOVE autoDrawTried, autoDrawError"
+        # never fewer places than the guests already signed up, or the names on the guest list, even mid-race
+        cond = ("detailsVersion = :ver AND (attribute_not_exists(guestCount) OR guestCount <= :maxGuests) "
+                "AND (attribute_not_exists(guestList) OR size(guestList) <= :maxGuests)")
         try:
-            return self.db.update(ev(meta["eid"]), "META", expr, values=values, names=names,
-                                  cond="detailsVersion = :ver")
+            return self.db.update(ev(meta["eid"]), "META", expr, values=values, names=names, cond=cond)
         except ClientError as err:
             if is_condition_failure(err):
+                latest = self.db.get(ev(meta["eid"]), "META")
+                if int(latest["detailsVersion"]) == version:
+                    self._room_for(latest, details["maxGuests"])
                 raise ApiError(409, "stale", "The party details changed in another tab. Reload and try again.") from None
             raise
+
+    @staticmethod
+    def _room_for(meta: Dict[str, Any], most: int) -> None:
+        """A party can't hold fewer guests than have signed up, or than the names on its guest list."""
+        signed = int(meta.get("guestCount", 0))
+        if most < signed:
+            raise ApiError(409, "too_small", f"{signed} guests have signed up already, so pick {signed} or more.")
+        listed = len(meta.get("guestList") or [])
+        if most < listed:
+            raise ApiError(409, "too_small", f"Your guest list has {listed} names. "
+                                             f"Take some off first, or pick {listed} or more.")
 
     def close(self, meta: Dict[str, Any]) -> None:
         try:
@@ -422,7 +446,7 @@ class GuestService(Base):
         self.limiter, self.auth, self.events, self.draws, self.ideas = limiter, auth, events, draws, ideas
 
     def join(self, slug: str, body: Any, ip: str) -> Dict[str, Any]:
-        self.limiter.hit(f"join#{ip}", 20, 3600)
+        self.limiter.hit(f"join#{ip}", LETTERS_PER_IP, HOUR)
         meta = self.events.by_slug(slug)
         if not isinstance(body, dict) or set(body) - {"tokenHash", "name", "how", "howElse", "family", "profile",
                                                       "aiConsent", "findCode"}:
@@ -446,8 +470,9 @@ class GuestService(Base):
         n = 1 + len(family)
         values: Dict[str, Any] = {":n": n, ":open": "OPEN", ":lim": self.settings.max_people - n, ":z": 0, ":one": 1,
                                   ":maxg": self.settings.max_guests}
-        cond = ("#s = :open AND personCount <= :lim "
-                "AND (attribute_not_exists(guestCount) OR guestCount < :maxg) AND ")
+        # the party's own limit, read in the same step, so a host lowering it at that moment can't let one past
+        cond = ("#s = :open AND personCount <= :lim AND (attribute_not_exists(guestCount) "
+                "OR guestCount < maxGuests OR (attribute_not_exists(maxGuests) AND guestCount < :maxg)) AND ")
         expr = "SET personCount = personCount + :n, guestCount = if_not_exists(guestCount, :z) + :one"
         if listed:  # checked again here, so a list edit at the same moment can't let a name through
             cond += "listOnly = :t AND contains(guestKeys, :key)"
@@ -488,9 +513,9 @@ class GuestService(Base):
                 if bool(latest.get("listOnly")) != listed or (listed and name.casefold() not in latest["guestKeys"]):
                     raise ApiError(409, "list_changed", f"{meta['hostName']} just changed the guest list. "
                                                         "Reload the page and try again.") from None
-                if int(latest.get("guestCount", 0)) >= self.settings.max_guests:
-                    raise ApiError(409, "full", f"This party is full: it has room for "
-                                                f"{self.settings.max_guests} guests.") from None
+                most = guest_cap(latest, self.settings)
+                if int(latest.get("guestCount", 0)) >= most:
+                    raise ApiError(409, "full", f"This party is full: it has room for {most} guests.") from None
                 raise ApiError(409, "full", "This party is full.") from None
             if failed(codes, 2):
                 raise ApiError(409, "name_taken", f"Someone already signed up as {name}. "
@@ -953,7 +978,7 @@ class HostService(Base):
         names = {p["pid"]: p["name"] for p in people}
         event = public_event(meta)
         event.update(personCount=int(meta["personCount"]), guestCount=int(meta.get("guestCount", 0)),
-                     maxGuests=self.settings.max_guests)
+                     maxGuests=guest_cap(meta, self.settings))
         out: Dict[str, Any] = {
             "role": role,
             "event": event,
@@ -1202,7 +1227,7 @@ class HostService(Base):
         """Set the guest list. With names, only they can join (picking their name); empty means anyone
         with the guest link can ask. Taking a name off doesn't remove someone who already joined."""
         _, meta = self._auth(token, collaborator_ok=True)
-        names = S.validate_guest_list(body, self.settings.max_guests)
+        names = S.validate_guest_list(body, guest_cap(meta, self.settings))
         version = body.get("version")
         if not isinstance(version, int) or isinstance(version, bool):
             raise bad("Missing version.")
@@ -1211,10 +1236,11 @@ class HostService(Base):
                            "SET listOnly = :only, guestList = :names, guestKeys = :keys, "
                            "listVersion = if_not_exists(listVersion, :z) + :one",
                            values={":only": bool(names), ":names": names, ":keys": [n.casefold() for n in names],
-                                   ":z": 0, ":one": 1, ":ver": version},
-                           cond="(attribute_not_exists(listVersion) AND :ver = :z) OR listVersion = :ver")
+                                   ":z": 0, ":one": 1, ":ver": version, ":count": len(names)},
+                           cond="((attribute_not_exists(listVersion) AND :ver = :z) OR listVersion = :ver) "
+                                "AND (attribute_not_exists(maxGuests) OR maxGuests >= :count)")
         except ClientError as err:
-            if is_condition_failure(err):
+            if is_condition_failure(err):  # the list moved, or the party's limit was lowered at that moment
                 raise ApiError(409, "stale", "The guest list changed in another tab. Reload and try again.") from None
             raise
         return self.view(token)

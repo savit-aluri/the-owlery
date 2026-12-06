@@ -36,13 +36,14 @@ GUIDE = """How The Owlery works (the site the report is about):
   Guests join with the party's guest link and get their own private link. Links are the only keys; there are no accounts.
 - Host page (host and co-hosts): the guest link; "An invitation to send with it", one editable box drafted from the
   party name, event time, place, budget and sign-up deadline (not the notes), with Share and Copy (the guest link is
-  added at the end; edits are kept in that browser; "Start again from the details" rebuilds it); the guest list (host only); people: let in or turn away (both roles),
-  remove (host only); keep pairs apart (host only); close, reopen, draw, redraw, see who has whom (host only);
-  collaborators (host only); "Party details": co-hosts may change the notes for guests and the dates (event time,
-  sign-ups close, the elves' draw); the name, place, budget, currency, +1s and secret prize are host-only.
+  added at the end; edits are kept in that browser; "Start again from the details" rebuilds it); the guest list; people:
+  let in or turn away, remove (co-hosts only before the draw), new links; keep pairs apart; close, reopen, draw;
+  +1 shopping list; "Party details" (every field, including "Most guests", the party's guest limit). Host only:
+  see who has whom, redraw, remove after the draw, add or remove co-hosts, the host code.
 - Times are always in the party's time zone (named under the dates in Party details), wherever the viewer is.
 - Sign-up page (join.html): party facts, how it works, a letter (name, how they know the host, this-or-that
-  questions, prompts, +1s). Up to 25 guests; +1s (up to 3 each) aren't drawn.
+  questions, prompts, +1s). The host picks how many guests (3 to 50, 25 unless they change it; +1s don't count);
+  +1s (up to 3 each) aren't drawn.
 - Guest page (me.html): status, their giftee's answers after the draw, AI gift ideas (3 asks, if the giftee opted
   in), steps that earn socks (letter, answers, seal, found, wrapped), and a hidden unlit candle with a prize.
 - The draw needs at least 3 guests who are in; waiting guests and +1s aren't drawn. The elves draw by themselves at

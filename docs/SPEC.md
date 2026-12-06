@@ -67,9 +67,9 @@ Co-hosts work on an honor code. A new link opens that guest's own page (their an
 
 ## Rules
 
-**Signing up.** One letter per guest; names are unique within a party (ignoring case). Sending the same letter twice (a double tap, a retry) makes one guest. A party holds up to **25 guests**; +1s don't count towards that (each guest can bring up to 3). The 26th letter is told the party is full, even if several arrive at the same moment. Turning a guest away or removing them frees their place. The name box asks for a real name (nobody can shop for "Captain Tinsel"). "How do you know the host?" offers Friend, School, Work, Family, A friend of a friend or Somewhere else; Somewhere else opens a box to say where. The +1 question says +1s are mostly for parents and family who don't swap gifts: anyone who'll bring a gift sends their own letter. Sign-ups close at the deadline or when the host closes them; the host can reopen before the draw if the deadline is moved later.
+**Signing up.** One letter per guest; names are unique within a party (ignoring case). Sending the same letter twice (a double tap, a retry) makes one guest. The host picks how many guests the party holds (**3 to 50**, 25 to start with) when they set it up, and can change it later in Party details, never below the guests who've signed up or the names on the guest list; co-hosts can too. +1s don't count towards it (each guest can bring up to 3). The letter after the last place is told the party is full, even if several arrive at the same moment. Turning a guest away or removing them frees their place. The name box asks for a real name (nobody can shop for "Captain Tinsel"). "How do you know the host?" offers Friend, School, Work, Family, A friend of a friend or Somewhere else; Somewhere else opens a box to say where. The +1 question says +1s are mostly for parents and family who don't swap gifts: anyone who'll bring a gift sends their own letter. Sign-ups close at the deadline or when the host closes them; the host can reopen before the draw if the deadline is moved later.
 
-**The guest list.** The host can write the names of everyone they're inviting (up to 25). With a list, only those people can join: the guest link shows the names not yet taken, each guest picks theirs, and they're in straight away (with their +1s), no approval needed. A taken name drops off the list. Someone could pick another person's name; the real person finds it gone and tells the host, who removes the impostor, which frees the name. The host can add or prune names at any time; taking a name off doesn't remove someone who already joined. An empty list means anyone with the link can ask to join and the host lets them in.
+**The guest list.** The host can write the names of everyone they're inviting (up to the party's guest limit). With a list, only those people can join: the guest link shows the names not yet taken, each guest picks theirs, and they're in straight away (with their +1s), no approval needed. A taken name drops off the list. Someone could pick another person's name; the real person finds it gone and tells the host, who removes the impostor, which frees the name. The host can add or prune names at any time; taking a name off doesn't remove someone who already joined. An empty list means anyone with the link can ask to join and the host lets them in.
 
 **Letting in.** Without a list, guests start as Waiting. Letting a guest in also lets in their +1s. Turning one away frees their name.
 
@@ -141,15 +141,15 @@ One side candle in each guest's sky has no flame. Three quick taps light it and 
 
 | | |
 |---|---|
-| Guests per party | 25 |
-| People per party (+1s included) | 100 |
-| Names on a guest list | 25 |
+| Guests per party | The host picks, 3 to 50 (25 to start with) |
+| People per party (+1s included) | 200 |
+| Names on a guest list | The party's guest limit |
 | +1s per guest | 3 |
 | Collaborators per party | 5 |
 | Blocked pairs per party | 50 |
 | AI asks per Santa, per +1, per site per month | 3, 3, 300 |
 | Parties hosted without a code | 3 per IP per day, 300 a day for the site |
-| Wrong invite codes / tries at hosting / letters, per IP per hour | 5 / 30 / 20 (mistakes in the party details aren't wrong codes) |
+| Wrong invite codes / tries at hosting / letters, per IP per hour | 5 / 30 / 60 (mistakes in the party details aren't wrong codes; 60 letters so a big party can sign up on one office network) |
 | Requests for an invite code | 3 per IP per hour, 40 a day for the site; one per email per 30 days |
 | Ticks per guest per hour | 120 |
 

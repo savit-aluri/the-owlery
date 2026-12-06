@@ -17,7 +17,7 @@ class Settings:
     ai_fake: bool
     max_people: int
     delete_after_days: int
-    max_guests: int = 25  # people with their own page; +1s don't count (they don't use the site)
+    max_guests: int = 25  # a new party's guest limit unless the host picks one (people with their own page; +1s don't count)
     request_topic_arn: str = ""  # SNS topic that emails the owner each invite code request
 
     @classmethod
@@ -32,7 +32,7 @@ class Settings:
             ai_monthly_cap=int(env("AI_MONTHLY_CAP", "300")),
             ai_per_giver=int(env("AI_PER_GIVER", "3")),
             ai_fake=env("AI_FAKE", "") == "1",
-            max_people=int(env("MAX_PEOPLE", "100")),
+            max_people=int(env("MAX_PEOPLE", "200")),
             delete_after_days=int(env("DELETE_AFTER_DAYS", "30")),
             max_guests=int(env("MAX_GUESTS", "25")),
             request_topic_arn=env("REQUEST_TOPIC_ARN", ""),

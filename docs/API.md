@@ -52,9 +52,12 @@ Host a party. `hostTokenHash` is the SHA-256 (hex) of the host link the browser 
  "event": {"title": "...", "hostName": "...", "where": "...", "notes": "...",
            "partyAt": "2026-12-24T19:00:00-05:00", "closeAt": "2026-12-09T23:59:00-05:00",
            "drawAt": "2026-12-10T19:00:00-05:00", "tz": "America/New_York",
-           "budget": 30, "currency": "USD", "allowFamily": true, "prize": "A box of fancy chocolates"}}
+           "budget": 30, "currency": "USD", "allowFamily": true, "prize": "A box of fancy chocolates",
+           "maxGuests": 25}}
 ```
 → `{"eventId": "...", "slug": "na62fc38vb"}`
+
+`maxGuests` is how many guests the party holds (+1s don't count): a whole number from 3 to 50, `400 invalid` otherwise. It's optional (older pages don't send it); without it the party holds 25.
 
 `hostCode` is optional in the API (older pages don't send it) and 6 digits when given (`400 invalid` otherwise): it lets the host get their page back from another browser (see `POST /events/{slug}/find-host`). It's kept only as an HMAC with a secret that isn't in the table. The home page asks for one.
 
@@ -75,7 +78,7 @@ Send a letter. Idempotent on `tokenHash`. `family` is the guest's +1s (up to 3, 
 
 `findCode` is optional: 4 digits the guest picks so they can find their page again from another browser (see `POST /events/{slug}/find`). It's kept only as an HMAC with a secret that isn't in the table. The join page asks for one; letters from older pages without it are still accepted.
 
-With a guest list, `name` must be on it (ignoring capitals; it's stored as the host spelled it) and the guest is `APPROVED` straight away, with their +1s; otherwise `403 not_on_list`. If the host edits the list at that moment, `409 list_changed`. A party holds up to 25 guests (+1s don't count): `409 full`.
+With a guest list, `name` must be on it (ignoring capitals; it's stored as the host spelled it) and the guest is `APPROVED` straight away, with their +1s; otherwise `403 not_on_list`. If the host edits the list at that moment, `409 list_changed`. A party holds as many guests as its host picked (`maxGuests`, 25 unless they changed it; +1s don't count): `409 full`. One address can send 60 letters an hour (`429`).
 
 ```json
 {"tokenHash": "<64 hex>", "name": "Alex", "how": "Somewhere else", "howElse": "Book club", "aiConsent": true,
@@ -210,8 +213,8 @@ Only the host also gets `"collaborators": [{"cid": "a1b2c3d4e5f6", "name": "Priy
 | `POST /host/people/{pid}/approve` | | Let a guest (and their +1s) in | ✓ |
 | `POST /host/people/{pid}/reject` | | Turn a waiting guest away | ✓ |
 | `POST /host/people/{pid}/remove` | | Take someone out; adds `"outcome"`: `removed`, or after the draw `spliced` or `undone` | Before the draw only |
-| `PUT /host/event` | `{"version": 1, "event": {...fields to change...}}` | Edit details, including `drawAt` (`""` to draw by hand). `409 stale` if the version moved. | ✓ |
-| `PUT /host/guest-list` | `{"version": 2, "names": ["Alex", "Bea"]}` | Set the guest list, up to 25 names, no repeats. Empty means anyone with the link can ask. Taking a name off doesn't remove someone who joined. `409 stale` if the version moved. | ✓ |
+| `PUT /host/event` | `{"version": 1, "event": {...fields to change...}}` | Edit details, including `drawAt` (`""` to draw by hand) and `maxGuests`. `409 stale` if the version moved. `409 too_small` if `maxGuests` is below the guests who've signed up or the names on the guest list. | ✓ |
+| `PUT /host/guest-list` | `{"version": 2, "names": ["Alex", "Bea"]}` | Set the guest list, up to `maxGuests` names, no repeats. Empty means anyone with the link can ask. Taking a name off doesn't remove someone who joined. `409 stale` if the version moved. | ✓ |
 | `POST /host/people/{pid}/new-link` | `{"tokenHash": "<64 hex>"}` | A new private link for a guest who lost theirs. The page makes it and shows it once; the old one stops working at once. Idempotent on `tokenHash`. The guest's row then shows who made it and when (`newLink`). | ✓ (on their honor: the link opens the guest's page) |
 | `POST /host/blocks` | `{"a": "<pid>", "b": "<pid>"}` | Keep two guests apart (records who, in `blockBy`) | ✓ |
 | `POST /host/blocks/delete` | `{"a": "<pid>", "b": "<pid>"}` | Unblock | ✓ |

@@ -1,4 +1,5 @@
-"""The host's guest list, the 25-guest cap, the elves' draw time, "Somewhere else", and new links."""
+"""The host's guest list, the guest limit (the host picks it, 25 unless they do), the elves' draw time,
+"Somewhere else", and new links."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -9,7 +10,7 @@ import pytest
 from botocore.exceptions import ClientError
 
 from app.handler import App
-from conftest import Client, Party, new_token, profile, token_hash
+from conftest import Client, Party, event_body, new_token, profile, token_hash
 
 CLOSE = "2026-12-09T23:59:00-05:00"
 DRAW = "2026-12-10T12:00:00-05:00"
@@ -101,6 +102,89 @@ def test_removing_after_the_draw_frees_a_place_too(small):
     out = party.c.ok("POST", f"/api/host/people/{party.pid('Ann')}/remove", token=party.host)
     assert out["outcome"] == "undone"  # 2 left can't be drawn
     assert out["event"]["guestCount"] == 2
+
+
+def details(party: Party, token: str = "", **event: Any) -> Dict[str, Any]:
+    version = party.view()["event"]["detailsVersion"]
+    return party.c.call("PUT", "/api/host/event", {"version": version, "event": event}, token=token or party.host)
+
+
+def test_the_host_picks_how_many_guests_and_plus_ones_still_dont_count(client):
+    party = Party(client, maxGuests=4)
+    send(party, "Ann", family=[{"name": "Raj", "rel": "Partner", "likes": ""}])
+    for n in ["Ben", "Cat", "Dee"]:
+        assert send(party, n)["status"] == 200
+    out = send(party, "Eve")
+    assert out["status"] == 409 and out["body"]["error"] == "full" and "room for 4 guests" in out["body"]["message"]
+    assert party.view()["event"]["maxGuests"] == 4
+
+
+def test_the_limit_is_a_whole_number_from_3_to_50(client):
+    for bad in [2, 51, 25.5, "30", True, -1]:
+        out = client.call("POST", "/api/events", {"inviteCode": "jingle-bells", "hostTokenHash": token_hash(new_token()),
+                                                   "event": event_body(maxGuests=bad)})
+        assert out["status"] == 400 and "from 3 to 50" in out["body"]["message"], bad
+    assert Party(client, maxGuests=3).view()["event"]["maxGuests"] == 3
+    assert Party(client, maxGuests=50).view()["event"]["maxGuests"] == 50
+    assert Party(client).view()["event"]["maxGuests"] == 25  # left out: the site's default
+
+
+def test_parties_made_before_hosts_picked_keep_the_default(small, aws):
+    party = Party(small)
+    table = aws["resource"].Table("santa-test")
+    meta = next(i for i in table.scan()["Items"] if i["sk"] == "META" and i.get("slug") == party.slug)
+    table.update_item(Key={"pk": meta["pk"], "sk": "META"}, UpdateExpression="REMOVE maxGuests")
+    for n in ["Ann", "Ben", "Cat"]:
+        assert send(party, n)["status"] == 200
+    assert "room for 3 guests" in send(party, "Dee")["body"]["message"]
+    assert party.view()["event"]["maxGuests"] == 3
+    assert details(party, notes="Bring a snack")["status"] == 200  # an old page saving details sends no limit
+    assert party.view()["event"]["maxGuests"] == 3
+
+
+def test_the_host_or_a_co_host_can_change_the_limit_but_not_below_who_signed_up(client):
+    party = Party(client, maxGuests=3)
+    for n in ["Ann", "Ben", "Cat"]:
+        send(party, n)
+    assert send(party, "Dee")["body"]["error"] == "full"
+    assert details(party, maxGuests=5)["status"] == 200
+    assert send(party, "Dee")["status"] == 200
+    low = details(party, maxGuests=3)
+    assert low["status"] == 409 and low["body"]["error"] == "too_small"
+    assert low["body"]["message"] == "4 guests have signed up already, so pick 4 or more."
+    assert details(party, maxGuests=4)["status"] == 200
+    assert send(party, "Eve")["body"]["error"] == "full"
+    party.c.ok("POST", f"/api/host/people/{party.pid('Ann')}/reject", token=party.host)
+    assert details(party, maxGuests=3)["status"] == 200  # turning someone away makes room to lower it
+    collab = new_token()
+    party.c.ok("POST", "/api/host/collaborators", {"tokenHash": token_hash(collab), "name": "Priya"}, token=party.host)
+    assert details(party, token=collab, maxGuests=6)["status"] == 200
+    assert party.view()["event"]["maxGuests"] == 6
+
+
+def test_the_limit_and_the_guest_list_keep_in_step(client):
+    party = Party(client, maxGuests=5)
+    assert set_list(party, ["Alex", "Bea", "Cy", "Dot", "Ed"])["status"] == 200
+    out = set_list(party, ["Alex", "Bea", "Cy", "Dot", "Ed", "Flo"])
+    assert out["status"] == 400 and "room for 5 guests" in out["body"]["message"]
+    low = details(party, maxGuests=4)
+    assert low["status"] == 409 and "guest list has 5 names" in low["body"]["message"]
+    assert details(party, maxGuests=6)["status"] == 200
+    assert set_list(party, ["Alex", "Bea", "Cy", "Dot", "Ed", "Flo"])["status"] == 200
+
+
+def test_one_address_can_send_60_letters_an_hour(client, clock):
+    party = Party(client, maxGuests=3)
+    def letter(i: int, ip: str) -> int:
+        body = {"tokenHash": token_hash(new_token()), "name": f"Guest {i}", "how": "Work", "family": [],
+                "profile": profile(), "aiConsent": False}
+        return party.c.call("POST", f"/api/events/{party.slug}/join", body, ip=ip)["status"]
+    codes = [letter(i, "198.51.100.7") for i in range(60)]
+    assert codes.count(200) == 3 and codes.count(409) == 57  # an office on one network: all 60 get an answer
+    assert letter(60, "198.51.100.7") == 429
+    assert letter(61, "198.51.100.8") == 409  # another address still gets through (to a full party)
+    clock.now += 3601
+    assert letter(62, "198.51.100.7") == 409
 
 
 # ---------- the guest list ----------

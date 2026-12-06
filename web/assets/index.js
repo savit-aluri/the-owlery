@@ -39,6 +39,8 @@ $('host-form').addEventListener('submit', async e => {
   if (drawAt && !(new Date(drawAt) >= new Date($('closeAt').value) && new Date(drawAt) < new Date($('partyAt').value))) {
     shake(err, 'The elves draw after sign-ups close and before the party.'); $('drawAt').focus(); return;
   }
+  const most = Number($('maxGuests').value);
+  if (!Number.isInteger(most) || most < 3 || most > 50) { shake(err, 'Most guests: pick a number from 3 to 50.'); $('maxGuests').focus(); return; }
   link = link || newLink();
   const button = $('create');
   button.disabled = true;
@@ -52,7 +54,7 @@ $('host-form').addEventListener('submit', async e => {
         partyAt: toUtc($('partyAt').value), closeAt: toUtc($('closeAt').value), drawAt: drawAt ? toUtc(drawAt) : '',
         tz: browserZone(),
         budget: Number($('budget').value), currency: $('currency').value, allowFamily: $('allowFamily').checked,
-        prize: val('prize'),
+        prize: val('prize'), maxGuests: most,
       },
     }});
     const hostUrl = `${siteUrl('host.html')}#${link}`;
