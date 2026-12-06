@@ -140,7 +140,7 @@ function counts() {
 
 function renderDraw() {
   const ev = view.event, d = view.draw, c = counts(), host = isHost();
-  $('stats').innerHTML = `<span><b>${c.inn}</b> guests in</span><span><b>${c.waiting}</b> waiting</span><span><b>${c.out}</b> out</span>${c.plus ? `<span><b>${c.plus}</b> +1s coming along</span>` : ''}<span><b>${Math.max(0, ev.maxGuests - ev.guestCount)}</b> of ${ev.maxGuests} places left</span>`;
+  $('stats').innerHTML = `<span><b>${c.inn}</b> ${c.inn === 1 ? 'guest' : 'guests'} in</span><span><b>${c.waiting}</b> waiting</span><span><b>${c.out}</b> out</span>${c.plus ? `<span><b>${c.plus}</b> ${c.plus === 1 ? '+1' : '+1s'} coming along</span>` : ''}<span><b>${Math.max(0, ev.maxGuests - ev.guestCount)}</b> of ${ev.maxGuests} places left</span>`;
   const elves = ev.drawAt ? ` The elves draw by themselves on ${esc(when(ev.drawAt, ev.tz))}.` : '';
   const btn = (action, label, cls = 'next') => host ? `<button type="button" class="btn ${cls}" data-control="${action}">${label}</button>` : '';
   let state, help, btns;
