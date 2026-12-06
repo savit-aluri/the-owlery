@@ -19,7 +19,7 @@ A Secret Santa site for friends old and new. A host sets up a party and shares o
 - **The elves draw by themselves** at a time the host picks, or the host casts the spell by hand.
 - **An invitation to share:** drafted from the date, place, budget and deadline, yours to rewrite, ready for WhatsApp or iMessage.
 - **+1s.** Guests can bring up to 3 (partner, friend, parent, sibling). A +1 comes along but isn't drawn and doesn't buy anything; the host sees what they like and gets them a gift.
-- **Collaborators.** The host can give up to 5 people a co-host link to let guests in and change the notes and dates. They never see who has whom or the blocked pairs.
+- **Collaborators.** The host can give up to 5 people a co-host link to help run the party, on an honor code: let guests in, keep pairs apart, edit the guest list and details, draw, and make a guest a new link (the host page shows who made each one). Only the host sees who has whom, redraws, removes people after the draw and manages co-hosts. Co-hosts pick their own 6-digit code to get their page back.
 - **Who has whom.** Only the host can see the pairs, and only by pressing a button; guests are told this up front. Hosts can keep pairs apart (couples, flatmates).
 - **Socks for the elves.** Every step a guest finishes (letter, answers, seal, found a gift, wrapped it) earns the elves a sock. Each step counts once. When everyone has all 5, the elves go free.
 - **Lost links.** Guests find their page again from any phone with their name and a 4-digit code, or the host gives them a new private link; hosts get theirs back with a 6-digit host code. Either way the old link stops working.

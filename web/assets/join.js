@@ -86,29 +86,49 @@ async function main() {
 }
 
 // Lost your link, or on another phone? Your name and 4-digit code make a new one, and the old one stops working.
+// The host uses their 6-digit host code instead; a co-host, their name and their own 6-digit code.
 function findPage(ev) {
   const bar = $('findbar'), box = $('find'), go = $('find-go'), err = $('find-err');
   bar.hidden = false;
-  let asHost = false, link = null;  // the link is made once, so a retry after a network blip gets the same answer
+  let who = 'guest', link = null;  // the link is made once, so a retry after a network blip gets the same answer
   const guestHelp = `No code, or can't remember it? Ask ${ev.hostName}: ${hostVerb(ev.hostName, 'they', 'they')} can send you a new link from the host page.`;
+  const TEXT = {
+    guest: {h: 'Find my page', go: 'Find my page', switch: "I'm a guest", code: 'Your 4-digit code', digits: 4,
+            name: 'Your name, as you sent it', help: guestHelp,
+            intro: "Your name and your 4-digit code bring you back to your page, on any phone or browser. You'll get a new private link, and the old one stops working."},
+    host: {h: 'Find your host page', go: 'Find my host page', switch: "I'm the host", code: 'Your 6-digit host code', digits: 6,
+           help: 'No host code yet? Pick one on your host page while you still have its link.',
+           intro: "Your 6-digit host code brings back your host page, on any phone or browser. You'll get a new host link, and the old one stops working."},
+    cohost: {h: 'Find your co-host page', go: 'Find my co-host page', switch: "I'm a co-host", code: 'Your 6-digit code', digits: 6,
+             name: 'Your name, as the host added you',
+             help: `No code yet? Pick one on your co-host page while you still have its link. Or ask ${ev.hostName} to remove you and add you again.`,
+             intro: "Your name and your 6-digit code bring back your co-host page, on any phone or browser. You'll get a new co-host link, and the old one stops working."},
+  };
   const mode = () => {
-    $('find-h').textContent = asHost ? 'Find your host page' : 'Find my page';
-    $('find-intro').textContent = asHost
-      ? "Your 6-digit host code brings back your host page, on any phone or browser. You'll get a new host link, and the old one stops working."
-      : "Your name and your 4-digit code bring you back to your page, on any phone or browser. You'll get a new private link, and the old one stops working.";
-    $('find-name-f').hidden = asHost;
-    $('find-code-l').textContent = asHost ? 'Your 6-digit host code' : 'Your 4-digit code';
-    $('find-code').maxLength = asHost ? 6 : 4;
-    $('find-code').placeholder = asHost ? '000000' : '0000';
+    const x = TEXT[who];
+    $('find-h').textContent = x.h;
+    $('find-intro').textContent = x.intro;
+    $('find-name-f').hidden = !x.name;
+    if (x.name) document.querySelector('label[for="find-name"]').textContent = x.name;
+    $('find-code-l').textContent = x.code;
+    $('find-code').maxLength = x.digits;
+    $('find-code').placeholder = '0'.repeat(x.digits);
     $('find-code').value = '';
-    $('find-go').textContent = asHost ? 'Find my host page' : 'Find my page';
-    $('find-host').textContent = asHost ? "I'm a guest" : "I'm the host";
-    $('find-help').textContent = asHost ? 'No host code yet? Pick one on your host page while you still have its link.' : guestHelp;
+    go.textContent = x.go;
+    // the two buttons switch to the other two ways back
+    const others = ['guest', 'host', 'cohost'].filter(w => w !== who);
+    for (const [id, w] of [['find-host', others[0]], ['find-cohost', others[1]]]) {
+      $(id).dataset.who = w;
+      $(id).textContent = TEXT[w].switch;
+    }
+    $('find-help').textContent = x.help;
     err.textContent = '';
     link = null;
   };
   mode();
-  $('find-host').addEventListener('click', () => { asHost = !asHost; mode(); (asHost ? $('find-code') : $('find-name')).focus(); });
+  for (const id of ['find-host', 'find-cohost']) {
+    $(id).addEventListener('click', () => { who = $(id).dataset.who; mode(); (TEXT[who].name ? $('find-name') : $('find-code')).focus(); });
+  }
   $('find-open').addEventListener('click', () => {
     box.hidden = false;
     bar.hidden = true;
@@ -116,37 +136,37 @@ function findPage(ev) {
     $('find-h').focus({preventScroll: true});
   });
   $('find-close').addEventListener('click', () => { box.hidden = true; bar.hidden = false; $('find-open').focus(); });
+  // Each way back: what to send, where, and which page and remembered link it gives.
   const run = async () => {
-    if (asHost) return runHost();
-    const name = $('find-name').value.trim(), code = $('find-code').value.trim();
-    if (!name) { shake(err, 'Type your name as you sent it.'); $('find-name').focus(); return; }
-    if (!/^[0-9]{4}$/.test(code)) { shake(err, 'Your code is 4 digits.'); $('find-code').focus(); return; }
-    link = link || newLink();
-    go.disabled = true;
-    try {
-      const out = await api('POST', `/events/${slug}/find`, {body: {name, code, tokenHash: await sha256hex(link)}});
-      const url = `${siteUrl('me.html')}#${link}`;
-      const same = n => (n || '').toLowerCase() === out.name.toLowerCase();
-      forget(e => e.kind === 'guest' && e.slug === slug && same(e.name) && e.url !== url);  // the old link stopped working
-      remember({kind: 'guest', slug, title: ev.title, name: out.name, url});
-      location.href = url;
-    } catch (e) {
-      go.disabled = false;
-      if (e.code !== 'offline') link = null;
-      shake(err, e.message);
+    const name = $('find-name').value.trim(), code = $('find-code').value.trim(), x = TEXT[who];
+    if (x.name && !name) { shake(err, who === 'guest' ? 'Type your name as you sent it.' : 'Type your name as the host added you.'); $('find-name').focus(); return; }
+    if (!new RegExp(`^[0-9]{${x.digits}}$`).test(code)) {
+      shake(err, who === 'host' ? 'Your host code is 6 digits.' : `Your code is ${x.digits} digits.`); $('find-code').focus(); return;
     }
-  };
-  const runHost = async () => {
-    const code = $('find-code').value.trim();
-    if (!/^[0-9]{6}$/.test(code)) { shake(err, 'Your host code is 6 digits.'); $('find-code').focus(); return; }
     link = link || newLink();
     go.disabled = true;
     try {
-      const out = await api('POST', `/events/${slug}/find-host`, {body: {code, tokenHash: await sha256hex(link)}});
-      const url = `${siteUrl('host.html')}#${link}`;
-      forget(e => e.kind === 'host' && e.slug === slug && e.url !== url);  // the old host link stopped working
-      remember({kind: 'host', slug, title: out.title, url});
-      location.href = url;
+      const tokenHash = await sha256hex(link);
+      if (who === 'guest') {
+        const out = await api('POST', `/events/${slug}/find`, {body: {name, code, tokenHash}});
+        const url = `${siteUrl('me.html')}#${link}`;
+        const same = n => (n || '').toLowerCase() === out.name.toLowerCase();
+        forget(e => e.kind === 'guest' && e.slug === slug && same(e.name) && e.url !== url);  // the old link stopped working
+        remember({kind: 'guest', slug, title: ev.title, name: out.name, url});
+        location.href = url;
+      } else if (who === 'host') {
+        const out = await api('POST', `/events/${slug}/find-host`, {body: {code, tokenHash}});
+        const url = `${siteUrl('host.html')}#${link}`;
+        forget(e => e.kind === 'host' && e.slug === slug && e.url !== url);  // the old host link stopped working
+        remember({kind: 'host', slug, title: out.title, url});
+        location.href = url;
+      } else {
+        const out = await api('POST', `/events/${slug}/find-cohost`, {body: {name, code, tokenHash}});
+        const url = `${siteUrl('host.html')}#${link}`;
+        forget(e => e.kind === 'co-host' && e.slug === slug && e.url !== url);  // the old co-host link stopped working
+        remember({kind: 'co-host', slug, title: out.title, url});
+        location.href = url;
+      }
     } catch (e) {
       go.disabled = false;
       if (e.code !== 'offline') link = null;

@@ -9,7 +9,7 @@ Created by Albus2993, 2026.
 | Who | How they get in | What they're for |
 |---|---|---|
 | **Host** | Anyone, from the front page (3 parties a day; an invite code skips the limits). Makes a party and a private host link | Runs the party |
-| **Collaborator** | The host makes them a private link | Helps the host let people in, and can change the notes and dates |
+| **Collaborator** (co-host) | The host makes them a private link | Helps run the party, on their honor: everything but who has whom, redrawing, removing people after the draw and managing co-hosts |
 | **Guest** | The party's guest link (with a guest list, they pick their name from it); sending a letter gives them a private link | In the draw: gives one gift, gets one gift |
 | **+1** | Added by their guest on the letter (name, relation, "what do they like?") | Comes along, **not in the draw**. Doesn't buy anything. The host gets them a gift. |
 
@@ -28,18 +28,20 @@ People who host a lot can ask for a code on `ask.html` (linked from the code box
 | | Host | Collaborator | Guest |
 |---|---|---|---|
 | Share and check the guest link, and write and send the invitation | ✓ | ✓ | |
-| Make and prune the guest list | ✓ | | |
-| Give a guest a new private link (lost link) | ✓ | | |
+| Make and prune the guest list | ✓ | ✓ | |
+| Give a guest a new private link (lost link); the host page shows who made it | ✓ | ✓ | |
 | See the guest list (names, how they know the host, status, socks) | ✓ | ✓ | |
 | Let guests in or turn them away | ✓ | ✓ | |
 | See the party's sock line | ✓ | ✓ | ✓ (once let in) |
-| Remove someone | ✓ | | |
-| Keep pairs apart ("restrictions") | ✓ | | |
-| Close, reopen, draw, redraw | ✓ | | |
+| Remove someone before the draw | ✓ | ✓ | |
+| Remove someone after the draw | ✓ | | |
+| Keep pairs apart ("restrictions"); the host page shows who | ✓ | ✓ | |
+| Close, reopen, draw | ✓ | ✓ | |
+| Redraw | ✓ | | |
 | See who has whom (on request) | ✓ | | |
-| +1 shopping list and AI ideas for +1s | ✓ | | |
+| +1 shopping list and AI ideas for +1s | ✓ | ✓ | |
 | Change the notes for guests and the dates (gift night, sign-ups close, the elves' draw) | ✓ | ✓ | |
-| Change the name, place, budget, currency and +1s; set the secret prize, see who found it | ✓ | | |
+| Change the name, place, budget, currency and +1s; set the secret prize, see who found it | ✓ | ✓ | |
 | Add or remove collaborators | ✓ | | |
 | Report a problem to the elves | ✓ | ✓ | |
 | See their own giftee and that giftee's answers | | | ✓ |
@@ -47,7 +49,9 @@ People who host a lot can ask for a code on `ask.html` (linked from the code box
 | Ask for AI gift ideas for their giftee (if the giftee opted in) | | | ✓ |
 | Edit their own answers and their +1s' relation and likes | | | ✓ |
 
-Nobody else sees a guest's answers: not the host, not collaborators, not other guests. Only that guest's Santa does.
+Nobody else sees a guest's answers: the host page never shows them, and other guests never see them. Only that guest's Santa does.
+
+Co-hosts work on an honor code. A new link opens that guest's own page (their answers and, after the draw, their giftee), so it's for a guest who lost theirs. Each new link and each blocked pair carries the name of whoever made it, and the host page shows it.
 
 ## The season (Christmas 2026)
 
@@ -77,7 +81,9 @@ Nobody else sees a guest's answers: not the host, not collaborators, not other g
 
 **Lost links.** A guest's private link is the key to their page. When they send their letter they also pick a 4-digit code (guests who signed up before codes are asked to pick one on their page). If they lose the link, or open the invitation on another phone, "Find my page" on the invitation takes their name and code and gives them a new link; the old one stops working at once. A wrong name and a wrong code get the same answer, 5 wrong codes lock that name, and each address gets 20 tries an hour. The host can always press "New link" next to their name and send them a new one instead.
 
-Hosts pick a 6-digit host code when they make the party (parties made before host codes pick one on the host page). If the host loses their link, "Find my page" on the guest link has an "I'm the host" switch: the host code gives a new host link and the old one stops working. The code is longer than a guest's and wrong guesses cost more, because the host page shows who has whom and every guest knows the party's link: 5 wrong codes in a row pause it for an hour, and 20 in all switch it off until the host picks a new code on their page. The site's owner gets an email whenever a host page is found this way, or switched off. Co-hosts who lose their link ask the host, who removes them and adds them again.
+Hosts pick a 6-digit host code when they make the party (parties made before host codes pick one on the host page). If the host loses their link, "Find my page" on the guest link has an "I'm the host" switch: the host code gives a new host link and the old one stops working. The code is longer than a guest's and wrong guesses cost more, because the host page shows who has whom and every guest knows the party's link: 5 wrong codes in a row pause it for an hour, and 20 in all switch it off until the host picks a new code on their page. The site's owner gets an email whenever a host page is found this way, or switched off.
+
+Co-hosts pick their own 6-digit code on their co-host page (it's separate from the host code). With "I'm a co-host" in Find my page, their name and that code give a new co-host link, with the same limits and owner emails as the host code. A co-host with no code, or whose code was switched off, asks the host, who removes them and adds them again.
 
 **Saving links.** Right after a letter is sent or a party is made, the page asks people to text or email the link to themselves, and the guest and host pages keep a reminder up until they do. An unfinished letter is kept on that device (never the code) until it's sent, sign-ups close, or 30 days pass.
 

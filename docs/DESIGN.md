@@ -47,13 +47,13 @@ One DynamoDB table, on-demand, `pk`/`sk` strings:
 
 | pk | sk | What |
 |---|---|---|
-| `EVENT#<eid>` | `META` | details (including `drawAt`), status, `rosterVersion`, `drawId`, blocked pairs, the guest list (`listOnly`, `guestList`, `guestKeys`, `listVersion`), the elves' draw (`autoDrawTried`, `autoDrawError`), counters (`personCount`, `guestCount`, `secretCount`, `collabCount`), and for "Find my host page" `hostFindHash` (an HMAC of the 6-digit host code), `hostFindFails` and `hostFindLockUntil` |
-| `EVENT#<eid>` | `PERSON#<pid>` | a guest (answers, how they know the host and `howElse`, consent, status, `tokenHash`, `prog`, `progRev`, and for "Find my page" `findHash` (an HMAC of the 4-digit code with a secret that isn't in the table) and `findFails`) or a +1 (`kind: family`, name, relation, likes, `bringerId`) |
+| `EVENT#<eid>` | `META` | details (including `drawAt`), status, `rosterVersion`, `drawId`, blocked pairs (and `blockBy`: who blocked each, by name), the guest list (`listOnly`, `guestList`, `guestKeys`, `listVersion`), the elves' draw (`autoDrawTried`, `autoDrawError`), counters (`personCount`, `guestCount`, `secretCount`, `collabCount`), and for "Find my host page" `hostFindHash` (an HMAC of the 6-digit host code), `hostFindFails` and `hostFindLockUntil` |
+| `EVENT#<eid>` | `PERSON#<pid>` | a guest (answers, how they know the host and `howElse`, consent, status, `tokenHash`, `linkBy`/`linkAt` (who made their last new link, and when), `prog`, `progRev`, and for "Find my page" `findHash` (an HMAC of the 4-digit code with a secret that isn't in the table) and `findFails`) or a +1 (`kind: family`, name, relation, likes, `bringerId`) |
 | `EVENT#<eid>` | `NAME#<name>` | keeps guest names unique in a party |
 | `EVENT#<eid>` | `DRAW#<drawId>#GIVER#<pid>` | who that guest gives to, sealed with KMS |
 | `EVENT#<eid>` | `IDEAS#<pid>` | cached AI ideas and asks used, for a Santa or (host) for a +1 |
 | `EVENT#<eid>` | `SECRET#<pid>` | found the unlit candle, with a rank |
-| `EVENT#<eid>` | `COLLAB#<cid>` | a collaborator: name, token hash |
+| `EVENT#<eid>` | `COLLAB#<cid>` | a collaborator: name, token hash, and for "Find my co-host page" `findHash` (an HMAC of their 6-digit code over `<eid>:COLLAB:<cid>:<code>`), `findFails`, `findLockUntil` |
 | `SLUG#<slug>` | `SLUG` | guest link → party |
 | `TOKEN#<sha256>` | `TOKEN` | private link → role, party, person or collaborator |
 | `INVITE#<sha256>` | `INVITE` | invite code, uses left |

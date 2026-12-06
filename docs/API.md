@@ -112,6 +112,19 @@ With a guest list, `name` must be on it (ignoring capitals; it's stored as the h
 | Sent again with the same `tokenHash` after it worked | `{"title": "...", "replayed": true}` |
 | The host link changed at the same moment | `409 stale` |
 
+### `POST /events/{slug}/find-cohost`
+"Find my co-host page": a co-host's name (as the host added them, read loosely) and their own 6-digit code give a new co-host link, made by the browser; the old one stops working in the same step. Same limits as the host code, and the owner is emailed every time it works.
+
+`{"name": "Priya", "code": "731904", "tokenHash": "<64 hex>"}` → `{"title": "Friends' Christmas Swap", "name": "Priya"}`
+
+| Rule | Error |
+|---|---|
+| A wrong name, a wrong code, and a co-host with no code get the same answer | `403 no_match` |
+| 5 wrong codes in a row pause it for an hour; 20 in all switch it off until they pick a new code (the owner is emailed) | `429 locked` |
+| 20 tries an hour per IP, shared with `find-host` | `429 slow_down` |
+| Sent again with the same `tokenHash` after it worked | `{"title": "...", "name": "...", "replayed": true}` |
+| The co-host link changed at the same moment | `409 stale` |
+
 ## Guest (`X-Santa-Link: <guest link>`)
 
 ### `GET /me`
@@ -175,41 +188,41 @@ What everyone on this page sees:
  "draw": {"status": "DRAWN", "drawnCount": 5, "drawnAt": "...", "autoDrawTried": false, "autoDrawError": ""},
  "progress": {...same as progress.party on GET /me...}}
 ```
-`role` is `host` or `collab`. `kind: family` is a +1. Only guests have `socks`. Never includes answers or pairs. `how` is what the guest typed if they picked "Somewhere else". `autoDrawTried` is set once the elves have tried to draw at `drawAt`; if it didn't work, `autoDrawError` says why and the host draws by hand.
+`role` is `host` or `collab`. `kind: family` is a +1. Only guests have `socks`. A guest given a new link by the host or a co-host has `"newLink": {"by": "Priya", "at": "..."}`. Never includes answers or pairs. `how` is what the guest typed if they picked "Somewhere else". `autoDrawTried` is set once the elves have tried to draw at `drawAt`; if it didn't work, `autoDrawError` says why and the host draws by hand.
 
-The host also gets:
+The host and co-hosts also get:
 ```json
 {"event": {..., "prize": "A box of fancy chocolates", "detailsVersion": 1},
  "hasCode": true,
  "blocks": [["<pid>", "<pid>"]],
+ "blockBy": {"<pid>:<pid>": "Priya"},
  "secretFinders": [{"name": "Alex", "rank": 1, "foundAt": "..."}],
  "plusOnes": [{"pid": "...", "name": "Pat", "rel": "Mom", "likes": "Gardening and mystery novels",
                "bringerId": "...", "bringerName": "Alex", "status": "APPROVED", "aiOk": true, "ideas": null}],
- "collaborators": [{"cid": "a1b2c3d4e5f6", "name": "Priya", "createdAt": "..."}],
  "guestList": {"version": 2, "names": [{"name": "Alex", "joined": true}, {"name": "Gwen", "joined": false}]}}
 ```
-Every action below returns this same view (as the caller's role sees it).
+Only the host also gets `"collaborators": [{"cid": "a1b2c3d4e5f6", "name": "Priya", "createdAt": "..."}]`. `hasCode` is the caller's own code: the host code for the host, the co-host's own code for a co-host. `blockBy` names who kept each pair apart (pairs blocked before Dec 6, 2026 have no entry). Every action below returns this same view (as the caller's role sees it).
 
-`PUT /host/code` (host only, `403 host_only` for co-hosts): `{"code": "604217"}` → `{"hasCode": true}`. Picks or changes the 6-digit host code and clears wrong tries and any pause. `hasCode` is false for parties made before host codes.
+`PUT /host/code`: `{"code": "604217"}` → `{"hasCode": true}`. The host picks or changes the 6-digit host code; a co-host, their own 6-digit code (it never touches the host's). Clears wrong tries and any pause. `hasCode` is false for parties made before host codes and co-hosts added before co-host codes.
 
 | Route | Body | Does | Collaborator? |
 |---|---|---|---|
 | `POST /host/people/{pid}/approve` | | Let a guest (and their +1s) in | ✓ |
 | `POST /host/people/{pid}/reject` | | Turn a waiting guest away | ✓ |
-| `POST /host/people/{pid}/remove` | | Take someone out; adds `"outcome"`: `removed`, or after the draw `spliced` or `undone` | |
-| `PUT /host/event` | `{"version": 1, "event": {...fields to change...}}` | Edit details, including `drawAt` (`""` to draw by hand). `409 stale` if the version moved. | `notes`, `partyAt`, `closeAt`, `drawAt` only; any other field is `403 host_only` |
-| `PUT /host/guest-list` | `{"version": 2, "names": ["Alex", "Bea"]}` | Set the guest list, up to 25 names, no repeats. Empty means anyone with the link can ask. Taking a name off doesn't remove someone who joined. `409 stale` if the version moved. | |
-| `POST /host/people/{pid}/new-link` | `{"tokenHash": "<64 hex>"}` | A new private link for a guest who lost theirs. The page makes it and shows it once; the old one stops working at once. Idempotent on `tokenHash`. | |
-| `POST /host/blocks` | `{"a": "<pid>", "b": "<pid>"}` | Keep two guests apart | |
-| `POST /host/blocks/delete` | `{"a": "<pid>", "b": "<pid>"}` | Unblock | |
-| `POST /host/close` | | Close sign-ups | |
-| `POST /host/reopen` | | Reopen (before the draw, deadline in the future) | |
-| `POST /host/draw` | | Close sign-ups if open, then draw the guests who are in. Repeating it changes nothing. | |
+| `POST /host/people/{pid}/remove` | | Take someone out; adds `"outcome"`: `removed`, or after the draw `spliced` or `undone` | Before the draw only |
+| `PUT /host/event` | `{"version": 1, "event": {...fields to change...}}` | Edit details, including `drawAt` (`""` to draw by hand). `409 stale` if the version moved. | ✓ |
+| `PUT /host/guest-list` | `{"version": 2, "names": ["Alex", "Bea"]}` | Set the guest list, up to 25 names, no repeats. Empty means anyone with the link can ask. Taking a name off doesn't remove someone who joined. `409 stale` if the version moved. | ✓ |
+| `POST /host/people/{pid}/new-link` | `{"tokenHash": "<64 hex>"}` | A new private link for a guest who lost theirs. The page makes it and shows it once; the old one stops working at once. Idempotent on `tokenHash`. The guest's row then shows who made it and when (`newLink`). | ✓ (on their honor: the link opens the guest's page) |
+| `POST /host/blocks` | `{"a": "<pid>", "b": "<pid>"}` | Keep two guests apart (records who, in `blockBy`) | ✓ |
+| `POST /host/blocks/delete` | `{"a": "<pid>", "b": "<pid>"}` | Unblock | ✓ |
+| `POST /host/close` | | Close sign-ups | ✓ |
+| `POST /host/reopen` | | Reopen (before the draw, deadline in the future) | ✓ |
+| `POST /host/draw` | | Close sign-ups if open, then draw the guests who are in. Repeating it changes nothing. | ✓ |
 | `POST /host/redraw` | | Draw again: every guest gets a new giftee | |
 | `POST /host/collaborators` | `{"tokenHash": "<64 hex>", "name": "Priya"}` | Add a collaborator. The page makes the link and shows it once. Idempotent on `tokenHash`; up to 5 (`409 too_many`). | |
 | `POST /host/collaborators/{cid}/delete` | | Remove a collaborator; their link stops working | |
 
-A collaborator calling a route without a ✓ gets `403 host_only`.
+A collaborator calling a route without a ✓ gets `403 host_only`. Before Dec 6, 2026 co-hosts could only let people in, turn them away and change the notes and dates.
 
 ### `GET /host/pairs`
 Host only. Unseals every pair (each one a KMS call, recorded in CloudTrail), so the page asks first and never refreshes it by itself.
@@ -222,5 +235,5 @@ Host only. Unseals every pair (each one a KMS call, recorded in CloudTrail), so 
 Host or collaborator. Report a problem: `{"text": "...", "context": {"page", "ua", "tz", "lang", "screen", "errors": [up to 5]}}` → `{"kind": "bug|how_to|feature|not_a_problem|unsorted", "reply": "...", "queued": true}`. Claude sorts it and writes the reply; a bug is queued for the auto-fixer with a brief that holds nobody's words or details (`AUTOFIX` partition). The report is kept 30 days and emailed to the owner. `unsorted` means the AI call failed or the monthly AI cap is used up: it's still stored and emailed. Text up to 1,500 characters. 5 a day per party, 30 a day for the site (`429 slow_down`). Guests can't report (`401`).
 
 ### `POST /host/plus-ones/{pid}/ideas`
-Host only. AI gift ideas for a +1, from the relation and the "what do they like?" line. `{"fresh": false}` → `{"ideas": [...], "left": 2}`, cached like a Santa's.
+Host or collaborator. AI gift ideas for a +1, from the relation and the "what do they like?" line. `{"fresh": false}` → `{"ideas": [...], "left": 2}`, cached like a Santa's.
 `404 no_person` if it isn't a +1 who is waiting or in; `403 no_consent` if the guest who brought them didn't opt in. 30 asks an hour per party.

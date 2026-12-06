@@ -99,13 +99,15 @@ def test_older_parties_pick_a_code_on_the_host_page(client):
     assert find(client, slug, "905113")["status"] == 200
 
 
-def test_only_the_host_can_pick_it_and_co_hosts_never_see_it(client):
-    host, _ = host_party(client)
+def test_a_co_host_picks_their_own_code_and_never_touches_the_host_code(client):
+    host, slug = host_party(client)
     collab = new_token()
     client.ok("POST", "/api/host/collaborators", {"tokenHash": token_hash(collab), "name": "Priya"}, token=host)
-    assert "hasCode" not in client.ok("GET", "/api/host", token=collab)
-    refused = client.call("PUT", "/api/host/code", {"code": "123456"}, token=collab)
-    assert refused["status"] == 403 and refused["body"]["error"] == "host_only"
+    assert client.ok("GET", "/api/host", token=collab)["hasCode"] is False  # their own code, not the host's
+    client.ok("PUT", "/api/host/code", {"code": "123456"}, token=collab)
+    assert client.ok("GET", "/api/host", token=collab)["hasCode"] is True
+    assert find(client, slug, "123456")["status"] == 403  # not a host code
+    assert find(client, slug, "482913")["status"] == 200  # the host's code still works
 
 
 def test_host_codes_are_six_digits_and_kept_scrambled(client, aws):

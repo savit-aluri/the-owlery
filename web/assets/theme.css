@@ -207,6 +207,7 @@ input[type=datetime-local]:focus,input[type=number]:focus,select:focus{outline:n
 .people{list-style:none;margin:0;padding:0}
 .people>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-bottom:1px solid rgba(91,70,48,.2);animation:drop .5s ease both}
 .people>li:last-child{border:0}
+@media(max-width:600px){.people>li{grid-template-columns:minmax(0,1fr)}}  /* phones: buttons go under the name */
 .people .who b{font-size:18px}
 .people .who small{display:block;color:var(--ink2);font-style:italic;font-size:15px}
 .people .kin{grid-column:1/-1;margin:0 0 0 18px;padding:0;list-style:none;font-size:16px;color:var(--ink2)}

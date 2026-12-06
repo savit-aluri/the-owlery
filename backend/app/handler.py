@@ -7,21 +7,22 @@ Routes (private links travel in the X-Santa-Link header, never in a URL):
   POST /api/events/{slug}/join            send your letter (with an optional 4-digit code)
   POST /api/events/{slug}/find            your name and code: a new private link to your page, from any browser
   POST /api/events/{slug}/find-host       the host's 6-digit code: a new host link, from any browser
+  POST /api/events/{slug}/find-cohost     a co-host's name and 6-digit code: a new co-host link, from any browser
   GET  /api/me        PUT /api/me         your page; edit your answers
   PUT  /api/me/code                       pick or change your 4-digit code
   POST /api/me/ideas                      AI gift ideas for your giftee
   POST /api/me/secret                     the hidden candle
   POST /api/me/progress                   tick a step: broke the seal, found a gift, wrapped it
-  GET  /api/host      PUT /api/host/event the host page (a collaborator sees less); edit party details
-  POST /api/host/people/{pid}/{approve|reject|remove}   (collaborators: approve and reject only)
+  GET  /api/host      PUT /api/host/event the host or co-host page (a co-host sees less); edit party details
+  POST /api/host/people/{pid}/{approve|reject|remove}   (co-hosts: remove only before the draw)
   POST /api/host/blocks                   block a pair      POST /api/host/blocks/delete  unblock
-  POST /api/host/{close|reopen|draw|redraw}
+  POST /api/host/{close|reopen|draw|redraw}  (redraw: host only)
   GET  /api/host/pairs                    who has whom (host only)
-  POST /api/host/collaborators            add one   POST /api/host/collaborators/{cid}/delete  remove
-  POST /api/host/plus-ones/{pid}/ideas    AI gift ideas for a +1 (host only)
-  PUT  /api/host/guest-list               the host's guest list (host only)
-  PUT  /api/host/code                     pick or change the host's 6-digit code (host only)
-  POST /api/host/people/{pid}/new-link    a new private link for a guest who lost theirs (host only)
+  POST /api/host/collaborators            add one   POST /api/host/collaborators/{cid}/delete  remove (host only)
+  POST /api/host/plus-ones/{pid}/ideas    AI gift ideas for a +1
+  PUT  /api/host/guest-list               the party's guest list
+  PUT  /api/host/code                     pick or change this page's 6-digit code (the host's, or a co-host's own)
+  POST /api/host/people/{pid}/new-link    a new private link for a guest who lost theirs (the page shows who made it)
   POST /api/host/reports                  report a problem (host or co-host): sorted by Claude, bugs queued
 """
 from __future__ import annotations
@@ -93,6 +94,8 @@ class App:
              lambda r, slug: self.guests.find(slug, r.json(), r.ip)),
             ("POST", re.compile(r"^/api/events/([a-z2-9]{10})/find-host$"),
              lambda r, slug: self.host.find(slug, r.json(), r.ip)),
+            ("POST", re.compile(r"^/api/events/([a-z2-9]{10})/find-cohost$"),
+             lambda r, slug: self.host.find_cohost(slug, r.json(), r.ip)),
             ("GET", re.compile(r"^/api/me$"), lambda r: self.guests.me(r.token())),
             ("PUT", re.compile(r"^/api/me/code$"), lambda r: self.guests.set_code(r.token(), r.json())),
             ("PUT", re.compile(r"^/api/me$"), lambda r: self.guests.update_me(r.token(), r.json())),

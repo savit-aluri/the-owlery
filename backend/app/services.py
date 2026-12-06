@@ -733,13 +733,14 @@ class GuestService(Base):
 
 MAX_COLLABORATORS = 5
 HOST_ONLY = ApiError(403, "host_only", "Only the host can do that.")
-COLLAB_EDITS = frozenset({"notes", "partyAt", "closeAt", "drawAt"})  # the details a co-host may change
 
 
 class HostService(Base):
-    """The host page. A collaborator gets the same page with less on it: they can let people in or
-    turn them away, see the guest list and progress, and change the notes and dates. Nobody but the
-    host sees who drew whom, the blocked pairs, the +1 shopping list, the prize or the collaborators."""
+    """The host page. A collaborator (co-host) runs the party alongside the host, on an honor code: they
+    let people in, keep pairs apart, edit the guest list and every party detail, close and reopen sign-ups,
+    run the first draw, remove people before the draw, make guests new links and see the +1 shopping list.
+    Only the host sees who has whom, redraws, removes people after the draw, manages co-hosts and has the
+    host code. New links and blocked pairs carry the name of whoever made them, so the host can see."""
 
     def __init__(self, settings: Settings, db: Db, limiter: RateLimiter, auth: Auth, events: EventService,
                  draws: DrawService, ideas: GiftIdeas, clock: Callable[[], float] = time.time, sns: Any = None):
@@ -761,16 +762,30 @@ class HostService(Base):
             log.exception("couldn't email the owner")
 
     def set_code(self, token: str, body: Any) -> Dict[str, Any]:
-        """The host picks (or changes) their 6-digit code. It also clears wrong tries and any pause."""
-        _, meta = self._auth(token)
+        """The host picks (or changes) their 6-digit host code; a co-host, their own 6-digit code. It also
+        clears wrong tries and any pause. A co-host's code never touches the host's."""
+        tok, meta = self._auth(token, collaborator_ok=True)
         if not isinstance(body, dict) or set(body) - {"code"}:
             raise bad("Unexpected request.")
         code = host_code(body.get("code"))
         if not code:
-            raise bad("Pick a 6-digit host code.")
-        self.db.update(ev(meta["eid"]), "META", "SET hostFindHash = :h, hostFindFails = :z REMOVE hostFindLockUntil",
-                       values={":h": code_hash(self.settings, meta["eid"], "HOST", code), ":z": 0})
-        metrics.event("host_code_set")
+            raise bad("Pick a 6-digit code.")
+        eid = meta["eid"]
+        if tok["role"] == "host":
+            self.db.update(ev(eid), "META", "SET hostFindHash = :h, hostFindFails = :z REMOVE hostFindLockUntil",
+                           values={":h": code_hash(self.settings, eid, "HOST", code), ":z": 0})
+            metrics.event("host_code_set")
+            return {"hasCode": True}
+        cid = tok["cid"]
+        try:
+            self.db.update(ev(eid), f"COLLAB#{cid}", "SET findHash = :h, findFails = :z REMOVE findLockUntil",
+                           values={":h": code_hash(self.settings, eid, f"COLLAB:{cid}", code), ":z": 0},
+                           cond="attribute_exists(pk)")
+        except ClientError as err:
+            if is_condition_failure(err):
+                raise ApiError(401, "bad_link", "This private link isn't valid any more.") from None
+            raise
+        metrics.event("cohost_code_set")
         return {"hasCode": True}
 
     def find(self, slug: str, body: Any, ip: str) -> Dict[str, Any]:
@@ -829,6 +844,85 @@ class HostService(Base):
                          "old host link stopped working. Nothing else changed.")
         return {"title": meta["title"]}
 
+    def find_cohost(self, slug: str, body: Any, ip: str) -> Dict[str, Any]:
+        """A co-host's name and 6-digit code bring back their co-host page from any browser, with the same limits
+        as the host code: a new link made by the browser, the old one stops working, the owner gets an email."""
+        self.limiter.hit(f"findhost#{ip}", FIND_PER_IP, HOUR, "Too many tries.")  # shared with the host code
+        meta = self.events.by_slug(slug)
+        if not isinstance(body, dict) or set(body) - {"name", "code", "tokenHash"}:
+            raise bad("Unexpected request.")
+        th = S.token_hash(body.get("tokenHash"))
+        name = body.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name) > 80:
+            raise bad("Type your name as the host added you.")
+        code = host_code(body.get("code"))
+        if not code:
+            raise bad("Type your 6-digit code.")
+        eid = meta["eid"]
+        nope = ApiError(403, "no_match", "That name and code don't match a co-host of this party. Check them and try again.")
+        key = " ".join(name.split()).casefold()
+        mine = [c for c in self.db.query(ev(eid), "COLLAB#") if " ".join(c["name"].split()).casefold() == key]
+        if not mine:
+            raise nope
+        for c in mine:
+            if c["tokenHash"] == th:  # a retry of a request that already worked
+                return {"title": meta["title"], "name": c["name"], "replayed": True}
+        coded = [c for c in mine if c.get("findHash")]
+        if not coded:
+            raise nope
+        now = self.clock()
+        off = [c for c in coded if int(c.get("findFails", 0)) >= HOST_FIND_MAX]
+        ready = [c for c in coded if c not in off and int(c.get("findLockUntil", 0)) <= now]
+        if not ready:
+            if len(off) == len(coded):
+                raise ApiError(429, "locked", "Too many wrong codes, so this way back is switched off. If you still "
+                                              "have your co-host link, pick a new code there. If not, ask the host to "
+                                              "remove you and add you again.")
+            wait = min(int(c.get("findLockUntil", 0)) for c in coded if c not in off) - now
+            raise ApiError(429, "locked", f"Too many wrong codes. Try again in {max(1, -(-int(wait) // 60))} minutes.")
+        hit = next((c for c in ready if hmac.compare_digest(
+            c["findHash"], code_hash(self.settings, eid, f"COLLAB:{c['cid']}", code))), None)
+        if hit is None:
+            for c in ready:  # a wrong code counts against every co-host with this name
+                self._cohost_wrong(meta, c)
+            metrics.event("find_cohost", ok=False)
+            raise nope
+        cid, old = hit["cid"], hit["tokenHash"]
+        try:
+            self.db.transact([
+                self.db.op_put({"pk": f"TOKEN#{th}", "sk": "TOKEN", "role": "collab", "eid": eid, "cid": cid,
+                                "ttl": int(meta["ttl"])}, cond="attribute_not_exists(pk)"),
+                self.db.op_update(f"TOKEN#{old}", "TOKEN", "SET revoked = :t", values={":t": True}),
+                self.db.op_update(ev(eid), f"COLLAB#{cid}", "SET tokenHash = :new, findFails = :z REMOVE findLockUntil",
+                                  values={":new": th, ":old": old, ":z": 0}, cond="tokenHash = :old"),
+            ])
+        except ClientError as err:
+            cancel_codes(err)
+            raise ApiError(409, "stale", "Something changed in the meantime. Try again.") from None
+        metrics.event("find_cohost", ok=True)
+        self._tell_owner("The Owlery: a co-host page was found by its code",
+                         f"Someone typed a co-host's name and code for the party \"{meta['title']}\" and got a new "
+                         "co-host link. The old co-host link stopped working. Nothing else changed.")
+        return {"title": meta["title"], "name": hit["name"]}
+
+    def _cohost_wrong(self, meta: Dict[str, Any], c: Dict[str, Any]) -> None:
+        """One more wrong code for a co-host: a pause of an hour every 5, switched off at 20 (the owner hears)."""
+        eid = meta["eid"]
+        try:
+            after = self.db.update(ev(eid), f"COLLAB#{c['cid']}", "SET findFails = if_not_exists(findFails, :z) + :one",
+                                   values={":z": 0, ":one": 1}, cond="attribute_exists(pk)")
+        except ClientError as err:
+            if is_condition_failure(err):  # removed in the meantime
+                return
+            raise
+        fails = int(after.get("findFails", 0))
+        if fails % HOST_FIND_PAUSE == 0:
+            self.db.update(ev(eid), f"COLLAB#{c['cid']}", "SET findLockUntil = :u", values={":u": int(self.clock()) + HOUR})
+        if fails == HOST_FIND_MAX:
+            self._tell_owner("The Owlery: a co-host code was switched off",
+                             f"Someone typed {HOST_FIND_MAX} wrong codes for a co-host of the party \"{meta['title']}\", "
+                             "so finding that co-host page by code is switched off until they pick a new code.")
+
     def _auth(self, token: str, *, collaborator_ok: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         tok, meta = self.auth.resolve(token, ("host", "collab"))
         if tok["role"] != "host" and not collaborator_ok:
@@ -841,9 +935,18 @@ class HostService(Base):
 
     def view(self, token: str) -> Dict[str, Any]:
         tok, meta = self._auth(token, collaborator_ok=True)
-        return self._view(meta, tok["role"])
+        return self._view(meta, tok["role"], tok.get("cid", ""))
 
-    def _view(self, meta: Dict[str, Any], role: str) -> Dict[str, Any]:
+    def _actor(self, tok: Dict[str, Any], meta: Dict[str, Any]) -> str:
+        """Who did it, by name, for the host page's record of new links and blocked pairs."""
+        if tok["role"] == "host":
+            return meta["hostName"]
+        collab = self.db.get(ev(meta["eid"]), f"COLLAB#{tok['cid']}")
+        if not collab:
+            raise ApiError(401, "bad_link", "This private link isn't valid any more.")
+        return collab["name"]
+
+    def _view(self, meta: Dict[str, Any], role: str, cid: str = "") -> Dict[str, Any]:
         eid = meta["eid"]
         everyone = self.people(eid)
         people = sorted(everyone.values(), key=lambda p: (p["createdAt"], p["pid"]))
@@ -857,19 +960,22 @@ class HostService(Base):
             "people": [{"pid": p["pid"], "name": p["name"], "kind": p["kind"], "how": how_of(p),
                         "rel": p.get("rel", ""), "bringerId": p.get("bringerId", ""), "status": p["status"],
                         "createdAt": p["createdAt"],
-                        **({"socks": sum(steps_of(p, meta).values())} if p["kind"] == "guest" else {})}
+                        **({"socks": sum(steps_of(p, meta).values())} if p["kind"] == "guest" else {}),
+                        **({"newLink": {"by": p["linkBy"], "at": p["linkAt"]}} if p.get("linkBy") else {})}
                        for p in people],
             "draw": {**summary(meta), "autoDrawTried": bool(meta.get("autoDrawTried")),
                      "autoDrawError": meta.get("autoDrawError", "")},
             "progress": party_progress(everyone, meta),
         }
-        event["detailsVersion"] = int(meta["detailsVersion"])  # co-hosts edit the notes and dates too
-        if role != "host":
-            return out
-        out["hasCode"] = bool(meta.get("hostFindHash"))  # the host's 6-digit code for finding this page again
+        event["detailsVersion"] = int(meta["detailsVersion"])  # co-hosts edit the details too
+        if role == "host":
+            out["hasCode"] = bool(meta.get("hostFindHash"))  # the host's 6-digit code for finding this page again
+        else:  # a co-host's own 6-digit code, for finding their co-host page again
+            out["hasCode"] = bool((self.db.get(ev(eid), f"COLLAB#{cid}") or {}).get("findHash"))
         finds = sorted(self.db.query(ev(eid), "SECRET#"), key=lambda f: int(f["rank"]))
         event["prize"] = meta.get("prize", "")
         out["blocks"] = [list(b) for b in meta.get("blocks", [])]
+        out["blockBy"] = dict(meta.get("blockBy", {}))  # "pidA:pidB" (sorted) -> who kept them apart
         out["secretFinders"] = [{"name": f["name"], "rank": int(f["rank"]), "foundAt": f["foundAt"]} for f in finds]
         out["plusOnes"] = [
             {"pid": p["pid"], "name": p["name"], "rel": p.get("rel", ""), "likes": p.get("likes", ""),
@@ -880,6 +986,8 @@ class HostService(Base):
         joined = {p["name"].casefold() for p in people if p["kind"] == "guest" and p["status"] in ("PENDING", "APPROVED")}
         out["guestList"] = {"version": int(meta.get("listVersion", 0)),
                             "names": [{"name": n, "joined": n.casefold() in joined} for n in meta.get("guestList", [])]}
+        if role != "host":
+            return out
         out["collaborators"] = sorted(({"cid": c["cid"], "name": c["name"], "createdAt": c["createdAt"]}
                                        for c in self.db.query(ev(eid), "COLLAB#")), key=lambda c: c["createdAt"])
         return out
@@ -940,8 +1048,8 @@ class HostService(Base):
         return self.view(token)
 
     def plus_one_ideas(self, token: str, pid: str, body: Any) -> Dict[str, Any]:
-        """AI gift ideas for a +1, for the host, from the one line their guest wrote about them."""
-        _, meta = self._auth(token)
+        """AI gift ideas for a +1, for the host or a co-host, from the one line their guest wrote about them."""
+        _, meta = self._auth(token, collaborator_ok=True)
         if not isinstance(body, dict) or set(body) - {"fresh"}:
             raise bad("Unexpected request.")
         fresh = S.flag(body.get("fresh", False), "fresh")
@@ -968,7 +1076,9 @@ class HostService(Base):
             raise ApiError(409, "stale", "Something changed in the meantime. Reload and try again.") from None
 
     def act(self, token: str, pid: str, action: str) -> Dict[str, Any]:
-        tok, meta = self._auth(token, collaborator_ok=action in ("approve", "reject"))
+        tok, meta = self._auth(token, collaborator_ok=True)
+        if action == "remove" and tok["role"] != "host" and meta["status"] == "DRAWN":
+            raise ApiError(403, "host_only", "After the draw, only the host can remove someone.")
         people = self.people(meta["eid"])
         target = people.get(pid)
         if not target:
@@ -1035,7 +1145,7 @@ class HostService(Base):
         return outcome
 
     def blocks(self, token: str, body: Any, add: bool) -> Dict[str, Any]:
-        _, meta = self._auth(token)
+        tok, meta = self._auth(token, collaborator_ok=True)
         if not isinstance(body, dict):
             raise bad("Unexpected request.")
         a, b = S.person_id(body.get("a")), S.person_id(body.get("b"))
@@ -1044,6 +1154,8 @@ class HostService(Base):
             raise bad("Pick two different people.")
         pair = sorted([a, b])
         current = [sorted(x) for x in meta.get("blocks", [])]
+        by = dict(meta.get("blockBy", {}))
+        key = ":".join(pair)
         if add:
             if people[a]["kind"] != "guest" or people[b]["kind"] != "guest":
                 raise bad("Only guests are in the draw, so only guests can be kept apart.")
@@ -1052,12 +1164,16 @@ class HostService(Base):
             if len(current) >= 50:
                 raise bad("That's a lot of blocked pairs. Remove some first.")
             new = current + [pair]
+            by[key] = self._actor(tok, meta)
         else:
             new = [x for x in current if x != pair]
+            by.pop(key, None)
+        by = {k: v for k, v in by.items() if k.split(":") in new}
         try:
             self.db.update(ev(meta["eid"]), "META",
-                           "SET blocks = :b, blocksVersion = blocksVersion + :one, rosterVersion = rosterVersion + :one",
-                           values={":b": new, ":one": 1, ":v": meta["blocksVersion"]}, cond="blocksVersion = :v")
+                           "SET blocks = :b, blockBy = :by, blocksVersion = blocksVersion + :one, "
+                           "rosterVersion = rosterVersion + :one",
+                           values={":b": new, ":by": by, ":one": 1, ":v": meta["blocksVersion"]}, cond="blocksVersion = :v")
         except ClientError as err:
             if is_condition_failure(err):
                 raise ApiError(409, "stale", "The blocked pairs changed in another tab. Reload and try again.") from None
@@ -1065,21 +1181,19 @@ class HostService(Base):
         return self.view(token)
 
     def control(self, token: str, action: str) -> Dict[str, Any]:
-        _, meta = self._auth(token)
+        tok, meta = self._auth(token, collaborator_ok=action != "redraw")
         if action == "close":
             self.events.close(meta)
         elif action == "reopen":
             self.events.reopen(meta)
         elif action in ("draw", "redraw"):
             self.draws.run(meta["eid"], redraw=action == "redraw")
-        metrics.event("host_" + action)
+        metrics.event("host_" + action, by=tok["role"])
         return self.view(token)
 
     def update(self, token: str, body: Any) -> Dict[str, Any]:
         tok, meta = self._auth(token, collaborator_ok=True)
         changes = body.get("event") if isinstance(body, dict) else None
-        if tok["role"] != "host" and isinstance(changes, dict) and set(changes) - COLLAB_EDITS:
-            raise ApiError(403, "host_only", "Co-hosts can change the notes and dates. The rest is up to the host.")
         self.events.update_details(meta, body)
         metrics.event("details_edited", by=tok["role"], fields=sorted(changes) if isinstance(changes, dict) else [])
         return self.view(token)
@@ -1087,7 +1201,7 @@ class HostService(Base):
     def guest_list(self, token: str, body: Any) -> Dict[str, Any]:
         """Set the guest list. With names, only they can join (picking their name); empty means anyone
         with the guest link can ask. Taking a name off doesn't remove someone who already joined."""
-        _, meta = self._auth(token)
+        _, meta = self._auth(token, collaborator_ok=True)
         names = S.validate_guest_list(body, self.settings.max_guests)
         version = body.get("version")
         if not isinstance(version, int) or isinstance(version, bool):
@@ -1107,8 +1221,9 @@ class HostService(Base):
 
     def new_link(self, token: str, pid: str, body: Any) -> Dict[str, Any]:
         """A guest lost their private link (new phone, cleared browser): the host makes them a new one.
-        The page makes the link and shows it once; the old link stops working in the same step."""
-        _, meta = self._auth(token)
+        The page makes the link and shows it once; the old link stops working in the same step. The host
+        page shows who made it and when: a new link opens the guest's page, so co-hosts use it on their honor."""
+        tok, meta = self._auth(token, collaborator_ok=True)
         if not isinstance(body, dict) or set(body) - {"tokenHash"}:
             raise bad("Unexpected request.")
         th = S.token_hash(body.get("tokenHash"))
@@ -1118,15 +1233,18 @@ class HostService(Base):
             raise ApiError(404, "no_person", "We couldn't find that guest.")
         if person["tokenHash"] == th:  # a retry of a request that already worked
             return self.view(token)
+        by = self._actor(tok, meta)
         try:
             self.db.transact([
                 self.db.op_put({"pk": f"TOKEN#{th}", "sk": "TOKEN", "role": "guest", "eid": eid, "pid": pid,
                                 "ttl": int(meta["ttl"])}, cond="attribute_not_exists(pk)"),
                 self.db.op_update(f"TOKEN#{person['tokenHash']}", "TOKEN", "SET revoked = :t", values={":t": True}),
-                self.db.op_update(ev(eid), f"PERSON#{pid}", "SET tokenHash = :new",
-                                  values={":new": th, ":old": person["tokenHash"]}, cond="tokenHash = :old"),
+                self.db.op_update(ev(eid), f"PERSON#{pid}", "SET tokenHash = :new, linkBy = :by, linkAt = :at",
+                                  values={":new": th, ":old": person["tokenHash"], ":by": by, ":at": self.now_iso()},
+                                  cond="tokenHash = :old"),
             ])
         except ClientError as err:
             cancel_codes(err)
             raise ApiError(409, "stale", "Something changed in the meantime. Reload and try again.") from None
+        metrics.event("new_link", by=tok["role"])
         return self.view(token)

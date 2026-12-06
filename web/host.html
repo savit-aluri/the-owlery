@@ -39,11 +39,11 @@
 <p class="btns"><button type="button" class="btn next sm" id="share-inv">Share the invitation</button><button type="button" class="btn back sm" id="copy-inv">Copy it</button><button type="button" class="btn back sm" id="reset-inv" hidden>Start again from the details</button></p>
 <p class="btns"><a class="btn back sm" id="preview" target="_blank" rel="noopener">See what guests see</a><button type="button" class="btn back sm" id="recheck">Check the link again</button></p>
 <p class="muted small" id="keynote">This page's own address is your host key. Bookmark it, and don't share it.</p>
-<p class="muted small" id="hostcode-line" hidden>Lost this link? Your 6-digit host code gets it back from the guest link. <button type="button" class="btn back sm" id="hostcode-change">Change my host code</button></p>
+<p class="muted small" id="hostcode-line" hidden><span id="hostcode-text">Lost this link? Your 6-digit host code gets it back from the guest link.</span> <button type="button" class="btn back sm" id="hostcode-change">Change my host code</button></p>
 <p class="muted small" id="selfswap">In the swap yourself? Send your own letter from the guest link, like everyone else, and you're drawn in too. This page stays your host page.</p>
 </section>
 
-<form class="parch card host-only" id="list-card" style="--i:1" novalidate autocomplete="off" aria-labelledby="list-h">
+<form class="parch card" id="list-card" style="--i:1" novalidate autocomplete="off" aria-labelledby="list-h">
 <h2 id="list-h">Your guest list</h2>
 <p class="muted small">Write the name of everyone you're inviting, one per line. With a list, only those people can join: they pick their name on the guest link and they're in straight away. Leave it empty and anyone with the link can ask to join, and you let them in.</p>
 <div class="f"><label class="lab" for="listnames">Names</label><textarea id="listnames" rows="6" placeholder="Alex&#10;Bea&#10;Cy"></textarea><span class="hint" id="listcount"></span></div>
@@ -80,20 +80,20 @@
 <div class="stack">
 <section class="parch card host-only" id="pairs-card" style="--i:4" aria-labelledby="pairs-h">
 <h2 id="pairs-h">Who has whom</h2>
-<p class="muted small">Only you can see this, and only when you ask. Collaborators never see it.</p>
+<p class="muted small">Only you can open this list, and only when you ask. Co-hosts can't open it.</p>
 <div id="pairs"></div>
 <p class="btns" id="pairbtns"></p>
 <p class="err" id="pairs-err" aria-live="polite"></p>
 </section>
 
-<section class="parch card host-only" id="plus-card" style="--i:5" aria-labelledby="plus-h">
+<section class="parch card" id="plus-card" style="--i:5" aria-labelledby="plus-h">
 <h2 id="plus-h">Your +1 shopping list</h2>
 <p class="muted small">+1s come along but aren't in the draw, so they're yours to get something for. This is what their guest said they like.</p>
 <div id="plus-note"></div>
 <ul class="plus" id="plus"></ul>
 </section>
 
-<section class="parch card host-only" id="blocks-card" style="--i:6" aria-labelledby="blocks-h">
+<section class="parch card" id="blocks-card" style="--i:6" aria-labelledby="blocks-h">
 <h2 id="blocks-h">Keep apart</h2>
 <p>Block a pair and the elves never draw them for each other, either way round. Handy for couples, flatmates, or anyone who'd rather not. Only guests are listed: +1s aren't in the draw.</p>
 <form class="blockform" id="blockform">
@@ -107,7 +107,7 @@
 
 <section class="parch card host-only" id="collab-card" style="--i:7" aria-labelledby="collab-h">
 <h2 id="collab-h">Collaborators</h2>
-<p class="muted small">A collaborator gets their own link to this page. They can let guests in or turn them away, see the guest list and the socks, and change the notes and dates. They can't draw, remove anyone, keep pairs apart, change the name, place, budget or +1s, or see who has whom, the +1 list or the prize.</p>
+<p class="muted small">A collaborator (co-host) gets their own link to this page and helps run the party, on their honor. They can let guests in or turn them away, keep pairs apart, edit the guest list and every party detail, close and reopen sign-ups, draw names, remove people before the draw, see the +1 shopping list and make a guest a new link. A new link opens that guest's page, so this page shows who made each one. Only you can see who has whom, redraw, remove people after the draw or add and remove collaborators. Each can pick a 6-digit code to get their page back if they lose the link.</p>
 <ul class="blocks" id="collabs"></ul>
 <form class="blockform" id="collabform"><input type="text" id="collabname" maxlength="40" placeholder="Their name" aria-label="Collaborator's name"><button type="submit" class="btn next sm">Make a link</button></form>
 <div id="collablink"></div>
@@ -117,29 +117,29 @@
 <form class="parch card" style="--i:8" id="details" novalidate autocomplete="off" aria-labelledby="details-h">
 <h2 id="details-h">Party details</h2>
 <p class="muted small" id="details-help" hidden></p>
-<div class="grid2 host-only">
-<div class="f"><label class="lab" for="hostName">Your name</label><input type="text" id="hostName" maxlength="40"></div>
+<div class="grid2">
+<div class="f"><label class="lab" for="hostName" id="hostName-l">Your name</label><input type="text" id="hostName" maxlength="40"></div>
 <div class="f"><label class="lab" for="d-title">Party name</label><input type="text" id="d-title" maxlength="60"></div>
 </div>
-<div class="f host-only"><label class="lab" for="where">Where</label><input type="text" id="where" maxlength="120" placeholder="My place: 12 Holly Lane, flat 3"></div>
+<div class="f"><label class="lab" for="where">Where</label><input type="text" id="where" maxlength="120" placeholder="My place: 12 Holly Lane, flat 3"></div>
 <div class="grid2">
 <div class="f"><label class="lab" for="partyAt">When</label><input type="datetime-local" id="partyAt"><span class="hint">Christmas Eve evening works well.</span></div>
 <div class="f"><label class="lab" for="closeAt">Sign-ups close</label><input type="datetime-local" id="closeAt"></div>
 </div>
 <div class="f"><label class="lab" for="drawAt">The elves draw</label><input type="datetime-local" id="drawAt"><span class="hint">The elves draw by themselves at this time, after sign-ups close. Leave it empty to draw by hand.</span></div>
 <p class="muted small" id="details-tz"></p>
-<div class="grid2 host-only">
+<div class="grid2">
 <div class="f"><label class="lab" for="budget">Gift budget, up to</label><input type="number" id="budget" min="1" max="10000" step="1"></div>
 <div class="f"><label class="lab" for="currency">Currency</label><select id="currency"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option><option>CAD</option><option>AUD</option></select></div>
 </div>
 <div class="f"><label class="lab" for="notes">Notes for guests</label><textarea id="notes" maxlength="300" placeholder="Dress code: ugly jumpers. Bring a snack to share."></textarea></div>
-<div class="f host-only"><label class="check"><input type="checkbox" id="allowFamily"><span>Guests can bring a +1</span></label></div>
-<div class="f host-only"><label class="lab" for="prize">Secret prize</label><input type="text" id="prize" maxlength="120" placeholder="A box of fancy chocolates"><span class="hint">For guests who find the thing on their page that isn't quite like the rest. Keep the hiding place to yourself.</span></div>
+<div class="f"><label class="check"><input type="checkbox" id="allowFamily"><span>Guests can bring a +1</span></label></div>
+<div class="f"><label class="lab" for="prize">Secret prize</label><input type="text" id="prize" maxlength="120" placeholder="A box of fancy chocolates"><span class="hint">For guests who find the thing on their page that isn't quite like the rest. Keep the hiding place to yourself.</span></div>
 <p class="err" id="details-err" aria-live="polite"></p>
 <button type="submit" class="btn next">Save details</button>
 </form>
 
-<section class="parch card host-only" id="secret-card" style="--i:9" aria-labelledby="secret-h">
+<section class="parch card" id="secret-card" style="--i:9" aria-labelledby="secret-h">
 <h2 id="secret-h">Who found the secret</h2>
 <p class="muted small">Each guest's page hides one candle that isn't lit. Light it, and it reveals your prize.</p>
 <ol class="mine" id="finders"></ol>

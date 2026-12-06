@@ -1,7 +1,8 @@
 // The host's page: share and check the guest link, let people in, keep pairs apart, draw,
 // see who has whom, the +1 shopping list, the socks and the collaborators.
-// A collaborator opens the same page with their own link and sees less: the API leaves out
-// everything they can't use, and this script hides the empty sections.
+// A collaborator (co-host) opens the same page with their own link and helps run the party, on their
+// honor. Only the host sees who has whom, redraws, removes people after the draw and manages co-hosts:
+// the API leaves those out for a co-host, and this script hides those sections (class host-only).
 import {$, api, browserZone, burst, copy, day, esc, keepCard, otherRoles, fragment, freeElves, money, newLink, remember, SOCK, setup, sha256hex, shake, siteUrl, sockLine, toast, toLocalInput, toUtc, when, at, hostVerb, zoneName} from './common.js';
 
 setup({candles: 18});
@@ -47,7 +48,7 @@ function render() {
   $('app').hidden = false;
   keepCard($('keep-card'), location.href, ev.title, host ? 'Keep your host link' : 'Keep your co-host link', host
     ? "This page's address is the key to your party, and we can't send it again. Send it to yourself so it's safe."
-    : `This page's address is your co-host key. Send it to yourself so it's easy to find. If you lose it, ask ${ev.hostName} for a new one.`);
+    : "This page's address is your co-host key. Send it to yourself so it's easy to find. Your name and 6-digit code get it back if you lose it.");
   renderHostCode();
   const joinUrl = `${siteUrl('join.html')}#${ev.slug}`;
   $('joinlink').value = joinUrl;
@@ -59,16 +60,18 @@ function render() {
   renderDraw();
   renderProgress();
   renderPeople();
-  $('details-help').hidden = host;
-  $('details-help').textContent = `As a co-host you can change the notes and dates. The rest is up to ${ev.hostName}.`;
+  $('details-help').hidden = true;
+  $('list-h').textContent = host ? 'Your guest list' : 'The guest list';
+  $('plus-h').textContent = host ? 'Your +1 shopping list' : 'The +1 shopping list';
+  $('hostName-l').textContent = host ? 'Your name' : "Host's name";
   if (!$('details').dataset.dirty) fillDetails();
-  if (!host) return;
   renderList();
-  renderPairs();
   renderPlus();
   renderBlocks();
-  renderCollabs();
   renderFinders();
+  if (!host) return;
+  renderPairs();
+  renderCollabs();
 }
 
 // ---------- guest link ----------
@@ -87,19 +90,25 @@ async function verify() {
 const guests = () => view.people.filter(p => p.kind === 'guest');
 const plusOnes = () => view.people.filter(p => p.kind === 'family');
 
-// The host's 6-digit code gets the host page back from any browser. Parties made before codes have none yet.
+// The host's 6-digit code gets the host page back from any browser; a co-host has their own code, used with
+// their name. Parties made before codes, and co-hosts added before them, have none yet.
 function renderHostCode(change = false) {
-  const card = $('hostcode-card'), host = isHost();
-  $('hostcode-line').hidden = !host || !view.hasCode || !card.hidden;
-  if (!host) { card.hidden = true; return; }
+  const card = $('hostcode-card'), host = isHost(), word = host ? 'host code' : 'code';
+  $('hostcode-text').textContent = host
+    ? 'Lost this link? Your 6-digit host code gets it back from the guest link.'
+    : 'Lost this link? Your name and 6-digit code get it back from the guest link.';
+  $('hostcode-change').textContent = `Change my ${word}`;
+  $('hostcode-line').hidden = !view.hasCode || !card.hidden;
   if (card.dataset.open) return;  // keep what they're typing when the page redraws
   if (view.hasCode && !change) { card.hidden = true; return; }
   card.dataset.open = '1';
-  card.innerHTML = `<h2 id="hostcode-h" tabindex="-1">${view.hasCode ? 'Change your host code' : 'Pick a 6-digit host code'}</h2>
-    <p>If you ever lose this page's link, open your guest link, tap "Lost your link? Find my page", then "I'm the host", and this code brings your party back. Keep it to yourself.</p>
-    <div class="f"><label class="lab" for="hostcode-new">Your host code</label><input type="text" id="hostcode-new" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="000000"><span class="hint">6 digits you'll remember, but not your bank PIN.</span></div>
+  card.innerHTML = `<h2 id="hostcode-h" tabindex="-1">${view.hasCode ? `Change your ${word}` : `Pick a 6-digit ${word}`}</h2>
+    <p>${host
+      ? 'If you ever lose this page\'s link, open your guest link, tap "Lost your link? Find my page", then "I\'m the host", and this code brings your party back. Keep it to yourself.'
+      : 'If you ever lose this page\'s link, open the party\'s guest link, tap "Lost your link? Find my page", then "I\'m a co-host", and your name and this code bring this page back. Keep it to yourself.'}</p>
+    <div class="f"><label class="lab" for="hostcode-new">Your ${word}</label><input type="text" id="hostcode-new" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="000000"><span class="hint">6 digits you'll remember, but not your bank PIN.</span></div>
     <p class="err" id="hostcode-err" aria-live="polite"></p>
-    <p class="btns"><button type="button" class="btn next sm" id="hostcode-save">Save my host code</button>${view.hasCode ? '<button type="button" class="btn back sm" id="hostcode-cancel">Cancel</button>' : ''}</p>`;
+    <p class="btns"><button type="button" class="btn next sm" id="hostcode-save">Save my ${word}</button>${view.hasCode ? '<button type="button" class="btn back sm" id="hostcode-cancel">Cancel</button>' : ''}</p>`;
   card.hidden = false;
   $('hostcode-line').hidden = true;
 }
@@ -112,14 +121,14 @@ $('hostcode-change').addEventListener('click', () => {
 let savingHostCode = false;
 const saveHostCode = async () => {
   const code = $('hostcode-new').value.trim(), err = $('hostcode-err');
-  if (!/^[0-9]{6}$/.test(code)) { shake(err, 'Your host code is 6 digits.'); $('hostcode-new').focus(); return; }
+  if (!/^[0-9]{6}$/.test(code)) { shake(err, isHost() ? 'Your host code is 6 digits.' : 'Your code is 6 digits.'); $('hostcode-new').focus(); return; }
   if (savingHostCode) return;
   savingHostCode = true;
   try {
     await call('PUT', '/host/code', {code});
     view.hasCode = true;
     closeHostCode();
-    toast('Saved. This code gets your party back if you lose the link.');
+    toast(isHost() ? 'Saved. This code gets your party back if you lose the link.' : 'Saved. Your name and this code get this page back if you lose the link.');
   } catch (ex) { shake(err, ex.message); } finally { savingHostCode = false; }
 };
 $('hostcode-card').addEventListener('click', e => {
@@ -142,21 +151,21 @@ function renderDraw() {
   const ev = view.event, d = view.draw, c = counts(), host = isHost();
   $('stats').innerHTML = `<span><b>${c.inn}</b> ${c.inn === 1 ? 'guest' : 'guests'} in</span><span><b>${c.waiting}</b> waiting</span><span><b>${c.out}</b> out</span>${c.plus ? `<span><b>${c.plus}</b> ${c.plus === 1 ? '+1' : '+1s'} coming along</span>` : ''}<span><b>${Math.max(0, ev.maxGuests - ev.guestCount)}</b> of ${ev.maxGuests} places left</span>`;
   const elves = ev.drawAt ? ` The elves draw by themselves on ${esc(when(ev.drawAt, ev.tz))}.` : '';
-  const btn = (action, label, cls = 'next') => host ? `<button type="button" class="btn ${cls}" data-control="${action}">${label}</button>` : '';
+  const btn = (action, label, cls = 'next') => host || action !== 'redraw' ? `<button type="button" class="btn ${cls}" data-control="${action}">${label}</button>` : '';
   let state, help, btns;
   if (d.status === 'OPEN') {
     state = 'Sign-ups are open';
     help = ev.drawAt
       ? `They close by themselves on ${esc(when(ev.closeAt, ev.tz))}.${elves}${ev.listOnly ? '' : ' Let in anyone still waiting before then: waiting guests aren\'t drawn.'}`
-      : `They close by themselves on ${esc(when(ev.closeAt, ev.tz))}. Then let in anyone still waiting${host ? ' and cast the spell' : ''}.`;
+      : `They close by themselves on ${esc(when(ev.closeAt, ev.tz))}. Then let in anyone still waiting and cast the spell.`;
     btns = btn('draw', 'Donum Arcanum! Close sign-ups and draw') + btn('close', 'Close sign-ups now', 'back');
   } else if (d.status === 'LOCKED') {
     state = 'Sign-ups are closed';
     help = c.waiting
       ? `${c.waiting} ${c.waiting === 1 ? 'guest is' : 'guests are'} still waiting. Let them in or turn them away first: waiting guests aren't drawn.`
-      : `Everyone is sorted.${host ? ' Cast the spell when you like.' : ` ${esc(ev.hostName)} ${hostVerb(ev.hostName, 'draws', 'draw')} names next.`}`;
+      : 'Everyone is sorted. Cast the spell when you like.';
     if (d.autoDrawTried) {
-      help += ` <b>The elves tried to draw on ${esc(when(ev.drawAt, ev.tz))} but couldn't${d.autoDrawError ? `: ${esc(d.autoDrawError)}` : '.'}</b>${host ? ' Fix that, then cast the spell yourself.' : ''}`;
+      help += ` <b>The elves tried to draw on ${esc(when(ev.drawAt, ev.tz))} but couldn't${d.autoDrawError ? `: ${esc(d.autoDrawError)}` : '.'}</b> Fix that, then cast the spell yourself.`;
     } else if (ev.drawAt) {
       help += elves;
     }
@@ -211,7 +220,7 @@ const label = p => p.kind === 'family'
 const STATUS = {PENDING: 'Waiting', APPROVED: 'In', REJECTED: 'Turned away', REMOVED: 'Removed'};
 
 function renderPeople() {
-  const list = guests(), host = isHost();
+  const list = guests(), host = isHost(), canRemove = host || view.draw.status !== 'DRAWN';
   if (!list.length) {
     $('people').innerHTML = '<li class="muted">Nobody yet. Share your guest link.</li>';
     return;
@@ -220,12 +229,13 @@ function renderPeople() {
   $('people').innerHTML = list.map(g => {
     const kin = view.people.filter(p => p.bringerId === g.pid);
     const out = g.status === 'REJECTED' || g.status === 'REMOVED';
-    const relink = host && !out ? ' ' + act(g, 'new-link', 'New link') : '';
+    const relink = !out ? ' ' + act(g, 'new-link', 'New link') : '';
     const actions = (g.status === 'PENDING' ? act(g, 'approve', 'Let in', 'next') + ' ' + act(g, 'reject', 'Turn away')
-      : g.status === 'APPROVED' && host ? act(g, 'remove', 'Remove', 'danger') : '') + relink;
+      : g.status === 'APPROVED' && canRemove ? act(g, 'remove', 'Remove', 'danger') : '') + relink;
+    const made = g.newLink ? ` · new link made by ${esc(g.newLink.by)}, ${esc(day(g.newLink.at, view.event.tz))}` : '';
     const socks = g.status === 'APPROVED' || g.status === 'PENDING' ? `<span class="sockct" title="Socks earned">${SOCK()}${g.socks}/5</span>` : '';
-    const kinHtml = kin.length ? `<ul class="kin">${kin.map(k => `<li>+1: ${esc(k.name)}${k.rel ? `, ${esc(k.rel.toLowerCase())}` : ''} <span class="pill ${k.status}">${STATUS[k.status]}</span>${host && k.status === 'APPROVED' && g.status === 'APPROVED' ? ' ' + act(k, 'remove', 'Remove', 'danger') : ''}</li>`).join('')}</ul>` : '';
-    return `<li class="${out ? 'out' : ''}"><div class="who"><b>${esc(g.name)}</b> <span class="pill ${g.status}">${STATUS[g.status]}</span>${socks}<small>${g.how ? `Knows you from: ${esc(g.how)}` : ''}${kin.length ? ` · bringing ${kin.length === 1 ? 'a +1' : `${kin.length} +1s`}` : ''}</small></div><div class="btns">${actions}</div>${kinHtml}</li>`;
+    const kinHtml = kin.length ? `<ul class="kin">${kin.map(k => `<li>+1: ${esc(k.name)}${k.rel ? `, ${esc(k.rel.toLowerCase())}` : ''} <span class="pill ${k.status}">${STATUS[k.status]}</span>${canRemove && k.status === 'APPROVED' && g.status === 'APPROVED' ? ' ' + act(k, 'remove', 'Remove', 'danger') : ''}</li>`).join('')}</ul>` : '';
+    return `<li class="${out ? 'out' : ''}"><div class="who"><b>${esc(g.name)}</b> <span class="pill ${g.status}">${STATUS[g.status]}</span>${socks}<small>${g.how ? `Knows you from: ${esc(g.how)}` : ''}${kin.length ? ` · bringing ${kin.length === 1 ? 'a +1' : `${kin.length} +1s`}` : ''}${made}</small></div><div class="btns">${actions}</div>${kinHtml}</li>`;
   }).join('');
 }
 
@@ -337,8 +347,9 @@ function renderBlocks() {
     $(id).innerHTML = options;
     $(id).value = list.some(p => p.pid === keep) ? keep : '';
   }
+  const by = view.blockBy || {};
   $('blocks').innerHTML = view.blocks.map(([a, b]) =>
-    `<li><span>${esc(label(byId(a) || {name: 'Someone'}))} <span class="muted">and</span> ${esc(label(byId(b) || {name: 'someone'}))}</span><button type="button" class="btn back sm" data-unblock="${a}:${b}">Unblock</button></li>`).join('');
+    `<li><span>${esc(label(byId(a) || {name: 'Someone'}))} <span class="muted">and</span> ${esc(label(byId(b) || {name: 'someone'}))}${by[[a, b].sort().join(':')] ? ` <span class="muted small">kept apart by ${esc(by[[a, b].sort().join(':')])}</span>` : ''}</span><button type="button" class="btn back sm" data-unblock="${a}:${b}">Unblock</button></li>`).join('');
   $('blocknote').textContent = view.draw.status === 'DRAWN' ? 'Changes here apply the next time names are drawn.' : '';
 }
 
@@ -395,7 +406,7 @@ $('collabs').addEventListener('click', async e => {
 
 // ---------- a new private link for a guest who lost theirs ----------
 async function newGuestLink(p, b) {
-  if (!confirm(`Make ${p.name} a new private link? Their old link stops working, so send them the new one.`)) return;
+  if (!confirm(`Make ${p.name} a new private link? Their old link stops working, so send them the new one.${isHost() ? '' : ` The link opens ${p.name}'s own page, so use it only to send to them. ${view.event.hostName} sees that you made it.`}`)) return;
   b.disabled = true;
   const key = newLink();
   try {
@@ -526,18 +537,15 @@ $('details').addEventListener('submit', async e => {
   e.preventDefault();
   const err = $('details-err');
   try {
-    // Times are typed in the party's time zone, wherever this browser is. A co-host sends only what they
-    // may change (the notes and dates). The party keeps its time zone.
+    // Times are typed in the party's time zone, wherever this browser is. The party keeps its time zone.
     const tz = view.event.tz;
     const event = {
       partyAt: toUtc($('partyAt').value, tz), closeAt: toUtc($('closeAt').value, tz),
       drawAt: $('drawAt').value ? toUtc($('drawAt').value, tz) : '', notes: $('notes').value.trim(),
-    };
-    if (isHost()) Object.assign(event, {
       hostName: $('hostName').value.trim(), title: $('d-title').value.trim(), where: $('where').value.trim(),
       budget: Number($('budget').value), currency: $('currency').value,
       allowFamily: $('allowFamily').checked, prize: $('prize').value.trim(),
-    });
+    };
     view = await call('PUT', '/host/event', {version: view.event.detailsVersion, event});
     delete $('details').dataset.dirty;
     err.textContent = '';

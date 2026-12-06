@@ -156,8 +156,8 @@ def test_list_rules(client, small):
     assert stale["status"] == 409 and stale["body"]["error"] == "stale"
     collab = new_token()
     party.c.ok("POST", "/api/host/collaborators", {"tokenHash": token_hash(collab), "name": "Priya"}, token=party.host)
-    assert set_list(party, ["Bea"], token=collab)["body"]["error"] == "host_only"
-    assert "guestList" not in party.c.ok("GET", "/api/host", token=collab)
+    assert set_list(party, ["Bea"], token=collab)["status"] == 200  # co-hosts keep the list too
+    assert [n["name"] for n in party.c.ok("GET", "/api/host", token=collab)["guestList"]["names"]] == ["Bea"]
     tiny = Party(small)
     assert set_list(tiny, ["A1", "B2", "C3", "D4"])["status"] == 400  # more names than places
 
@@ -220,7 +220,7 @@ def test_a_draw_by_hand_before_the_draw_time_is_left_alone(client, clock):
 
 
 # ---------- a new private link ----------
-def test_the_host_can_give_a_guest_a_new_link(client):
+def test_the_host_or_a_co_host_can_give_a_guest_a_new_link(client):
     party = Party(client)
     send(party, "Ann")
     old = party.guests["Ann"]
@@ -230,10 +230,16 @@ def test_the_host_can_give_a_guest_a_new_link(client):
     party.c.ok("POST", path, {"tokenHash": token_hash(fresh)}, token=party.host)  # a retry is fine
     assert party.c.call("GET", "/api/me", token=old)["status"] == 401
     assert party.c.ok("GET", "/api/me", token=fresh)["me"]["name"] == "Ann"
+    ann = next(p for p in party.view()["people"] if p["name"] == "Ann")
+    assert ann["newLink"]["by"] == "Sam"  # the host page shows who made it
+    # a co-host can make one too, on their honor: the host page shows their name
     collab = new_token()
     party.c.ok("POST", "/api/host/collaborators", {"tokenHash": token_hash(collab), "name": "Priya"}, token=party.host)
-    out = party.c.call("POST", path, {"tokenHash": token_hash(new_token())}, token=collab)
-    assert out["status"] == 403 and out["body"]["error"] == "host_only"
+    third = new_token()
+    out = party.c.ok("POST", path, {"tokenHash": token_hash(third)}, token=collab)
+    assert next(p for p in out["people"] if p["name"] == "Ann")["newLink"]["by"] == "Priya"
+    assert party.c.call("GET", "/api/me", token=fresh)["status"] == 401
+    assert party.c.ok("GET", "/api/me", token=third)["me"]["name"] == "Ann"
 
 
 # ---------- writes that lose a race for an item ----------
