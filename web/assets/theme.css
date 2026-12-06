@@ -247,6 +247,13 @@ input[type=datetime-local]:focus,input[type=number]:focus,select:focus{outline:n
 .thinking i:nth-child(2){animation-delay:.15s}.thinking i:nth-child(3){animation-delay:.3s}
 @keyframes dot{50%{transform:translateY(-6px);opacity:.4}}
 
+/* narrow screens: the text fills the width, so only the top row of candles floats above it;
+   the unlit candle joins that row and scrolls away with the page, so it never covers text or buttons */
+@media(max-width:920px){
+.candle.side{display:none}
+.candle.unlit.side{display:flex;left:var(--px,46%)!important;top:var(--py,7%)!important}
+.sky.odd{position:absolute;bottom:auto;height:100vh}
+}
 /* the unlit candle: the one candle in the sky that isn't burning */
 .candle.unlit{pointer-events:auto;cursor:default;appearance:none;border:0;background:none;padding:14px;margin:-14px;box-sizing:content-box;justify-content:flex-start}
 .candle.unlit .flame,.candle.unlit .glow{opacity:0;transition:opacity .8s}

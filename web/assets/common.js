@@ -221,22 +221,27 @@ export function sky({candles = 24, unlit = false} = {}) {
   for (let i = 0; i < candles - top; i++) spots.push([i % 2 ? 88 + rnd() * 8 : 2 + rnd() * 8, 18 + rnd() * 72, false]);
   const odd = unlit ? 6 + Math.floor(rnd() * 3) : -1;  // one of the side candles
   let oddStyle = '';
+  // On narrow screens the text fills the width, so the side candles would sit on it: the CSS hides
+  // them (class "side") and moves the odd candle to `phone`, a gap in the top row. No extra rnd()
+  // calls, so wide screens look exactly as before.
+  const mid = Math.max(0, Math.floor(top / 2) - 1);
+  const phone = top > 1 ? `--px:${((spots[mid][0] + spots[mid + 1][0]) / 2 + 1).toFixed(2)}%;--py:7%` : '';
   spots.forEach(([x, y, high], i) => {
     const depth = rnd();
     const w = Math.max(unlit && i === top + odd ? 9 : 0, Math.round(high ? 5 + depth * 3 : 6 + depth * 5));
     const h = Math.round(w * (high ? 2.5 + rnd() : 3.2 + rnd() * 2));
     const style = `left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;--w:${w}px;--h:${h}px;--o:${(.45 + depth * .55).toFixed(2)};--d:${(10 + rnd() * 8).toFixed(2)}s;--dl:${(-rnd() * 12).toFixed(2)}s;--rise:${-(4 + rnd() * 8).toFixed(1)}px;--sway:${(rnd() * 6 - 3).toFixed(1)}px;--f:${(1.3 + rnd() * 1.2).toFixed(2)}s;--f2:${(3 + rnd() * 3).toFixed(2)}s;--ap:${(.1 + i * .06).toFixed(2)}s`;
-    if (unlit && i === top + odd) oddStyle = style;
-    else html += candleHtml(style);
+    if (unlit && i === top + odd) oddStyle = `${style};${phone}`;
+    else html += candleHtml(style, high ? 'candle' : 'candle side');
   });
   el.innerHTML = html;
   document.body.prepend(el);
   if (!oddStyle) return null;
   // The odd candle sits outside the aria-hidden sky so it can take clicks and focus.
   const holder = document.createElement('div');
-  holder.className = 'sky';
+  holder.className = 'sky odd';
   holder.style.zIndex = '2';
-  holder.innerHTML = candleHtml(oddStyle, 'candle unlit', 'button', 'type="button" aria-label="An unlit candle"');
+  holder.innerHTML = candleHtml(oddStyle, 'candle unlit side', 'button', 'type="button" aria-label="An unlit candle"');
   document.body.prepend(holder);
   return holder.firstElementChild;
 }
